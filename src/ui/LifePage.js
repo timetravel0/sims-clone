@@ -26,7 +26,7 @@ export class LifePage {
     this._win = null;
     this._timer = null;
     // A death anywhere refreshes the page immediately so the Sim drops off.
-    bus.on('sim:died', () => this._render());
+    this._off = bus.on('sim:died', () => this._render());
   }
 
   /** Open (or focus) the Life window and start refreshing it. */
@@ -71,6 +71,13 @@ export class LifePage {
     if (this._timer && this._win) this._win.clearInterval(this._timer);
     this._timer = null;
     this._win = null;
+  }
+
+  dispose() {
+    this._off?.();
+    this._off = null;
+    if (this._win && !this._win.closed) this._win.close();
+    this.close();
   }
 
   /** Living, controllable household members only (dead Sims drop off). */

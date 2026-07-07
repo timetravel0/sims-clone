@@ -1,4 +1,4 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { afterEach, describe, it, expect, beforeEach } from 'vitest';
 import { SocialDynamicsSystem } from '../src/systems/SocialDynamicsSystem.js';
 
 const makeSims = () => [
@@ -11,6 +11,7 @@ describe('SocialDynamicsSystem', () => {
   beforeEach(() => {
     sys = new SocialDynamicsSystem(makeSims());
   });
+  afterEach(() => sys.dispose());
 
   it('snapshot returns zeroed dimensions initially', () => {
     const snap = sys.snapshot('a', 'b');
@@ -35,6 +36,13 @@ describe('SocialDynamicsSystem', () => {
   it('affinity is positive after multiple positive interactions', () => {
     for (let i = 0; i < 5; i++) sys.applyInteraction('a', 'b', 'chat', true);
     expect(sys.affinity('a', 'b')).toBeGreaterThan(0);
+  });
+
+  it('exposes the canonical AI relationship view', () => {
+    sys.applyInteraction('a', 'b', 'chat', true);
+    const view = sys.relationshipView('a', 'b');
+    expect(view.score).toBe(Math.round(sys.affinity('a', 'b')));
+    expect(view.familiarity).toBe(sys.snapshot('a', 'b').familiarity);
   });
 
   it('onCooldown is true immediately after interaction', () => {
@@ -62,5 +70,6 @@ describe('SocialDynamicsSystem', () => {
     const sys2 = new SocialDynamicsSystem(makeSims());
     sys2.restore(data);
     expect(sys2.snapshot('a', 'b').affection).toBeGreaterThan(0);
+    sys2.dispose();
   });
 });

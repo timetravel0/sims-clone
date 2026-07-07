@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { deadlineAfter, simulationNow } from '../core/SimulationTime.js';
 
 const STATES = ['home', 'work', 'socializing', 'travelling', 'unavailable'];
 const MIN_STATE_TICKS = {
@@ -55,13 +56,14 @@ export class OffLotSimulationSystem {
 
   _updateOuting(sim) {
     if (sim._atWork) return;
-    const tick = this._game.tick ?? 0;
+    const now = simulationNow(this._game);
     if (sim._outing) {
       if (Math.random() < 0.03) {
         this._game.healthSystem?.reportIncident?.(
           sim.id, 0.2 + Math.random() * 0.5, 'outing_incident', { location: sim._outingReason });
       }
-      if (tick >= (sim._outingUntilTick ?? 0)) this._endOuting(sim);
+      const until = sim._outingUntilTime ?? sim._outingUntilTick ?? 0;
+      if (now >= until) this._endOuting(sim);
       return;
     }
     if (!this._canStartOuting(sim)) return;
@@ -87,11 +89,21 @@ export class OffLotSimulationSystem {
     sim._outing = true;
     sim._outingReason = reason;
     sim._offLotReason = reason;
-    sim._outingUntilTick = (this._game.tick ?? 0) + 600 + Math.floor(Math.random() * 600);
-    sim.showBubble?.(OUTING_LABEL[reason], 3);
-    bus.emit('offlot:stateChanged', {
-      personId: sim.id, personName: sim.name, previous: 'home', state: 'outing', reason,
+    sim._outingUntilTime = deadlineAfter(this._game, 600 + Math.floor(Math.random() * 600));
+    sim._outingUntilTick = sim._outingUntilTime;
+    const recorded = this._game.population?.setOuting?.(sim.id, {
+      state: 'outing',
+      reason,
+      destination: reason,
+      untilTime: sim._outingUntilTime,
+      untilTick: sim._outingUntilTick,
     });
+    sim.showBubble?.(OUTING_LABEL[reason], 3);
+    if (!recorded) {
+      bus.emit('offlot:stateChanged', {
+        personId: sim.id, personName: sim.name, previous: 'home', state: 'outing', reason,
+      });
+    }
     bus.emit('story:entry', {
       text: `${sim.name} ${OUTING_STORY[reason]}`, cat: 'family', category: 'family',
     });
@@ -102,13 +114,23 @@ export class OffLotSimulationSystem {
     sim._outing = false;
     sim._outingReason = null;
     sim._offLotReason = null;
+    sim._outingUntilTime = 0;
     sim._outingUntilTick = 0;
+    const recorded = this._game.population?.setOuting?.(sim.id, {
+      state: 'home',
+      reason: null,
+      destination: null,
+      untilTime: 0,
+      untilTick: 0,
+    });
     for (const [need, amt] of Object.entries(OUTING_REWARD[reason] ?? { fun: 10 })) {
       sim.needs?.restore?.(need, amt);
     }
-    bus.emit('offlot:stateChanged', {
-      personId: sim.id, personName: sim.name, previous: 'outing', state: 'home', reason: 'returned',
-    });
+    if (!recorded) {
+      bus.emit('offlot:stateChanged', {
+        personId: sim.id, personName: sim.name, previous: 'outing', state: 'home', reason: 'returned',
+      });
+    }
     bus.emit('story:entry', {
       text: `${sim.name} came back home.`, cat: 'family', category: 'family',
     });
@@ -134,8 +156,10 @@ export class OffLotSimulationSystem {
     if (next !== prev) {
       person.offLotState = next;
       person.offLotReason = this._reasonForState(person, next, hour);
-      person.lastOffLotTransitionTick = this._game.tick ?? 0;
-      person.offLotStateUntilTick = (this._game.tick ?? 0) + (MIN_STATE_TICKS[next] ?? 180);
+      person.lastOffLotTransitionTime = simulationNow(this._game);
+      person.lastOffLotTransitionTick = person.lastOffLotTransitionTime;
+      person.offLotStateUntilTime = deadlineAfter(this._game, MIN_STATE_TICKS[next] ?? 180);
+      person.offLotStateUntilTick = person.offLotStateUntilTime;
       bus.emit('offlot:stateChanged', {
         personId: person.id,
         personName: person.name,
@@ -161,7 +185,7 @@ export class OffLotSimulationSystem {
   }
 
   _canTransition(person) {
-    return (this._game.tick ?? 0) >= (person.offLotStateUntilTick ?? 0);
+    return simulationNow(this._game) >= (person.offLotStateUntilTime ?? person.offLotStateUntilTick ?? 0);
   }
 
   _relationshipDrift(person) {
@@ -205,10 +229,11 @@ export class OffLotSimulationSystem {
   }
 
   _reasonForState(person, state, hour) {
+    if (state === 'home') return null;
     if (state === 'work') return 'work';
     if (state === 'socializing') return 'outing';
     if (state === 'travelling') return hour < 12 ? 'meal_out' : 'outing';
     if (state === 'unavailable') return 'other';
-    return person.offLotReason ?? 'outing';
+    return 'outing';
   }
 }

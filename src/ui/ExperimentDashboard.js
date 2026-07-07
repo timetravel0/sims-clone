@@ -28,15 +28,22 @@ export class ExperimentDashboard {
     this._el = document.getElementById('experiment-panel');
     this._pair = null;   // [fromId, toId]
     this._open = false;
-    bus.on('social:interaction', () => { if (this._open) this._render(); });
-    bus.on('visitor:visitEnded', () => { if (this._open) this._render(); });
-    bus.on('visitor:doorbell', () => { if (this._open) this._render(); });
+    this._off = [
+      bus.on('social:interaction', () => { if (this._open) this._render(); }),
+      bus.on('visitor:visitEnded', () => { if (this._open) this._render(); }),
+      bus.on('visitor:doorbell', () => { if (this._open) this._render(); }),
+    ];
   }
 
   toggle() { this._open ? this.close() : this.open(); }
   open()  { this._open = true;  if (this._el) this._el.style.display = 'block'; this._render(); }
   close() { this._open = false; if (this._el) this._el.style.display = 'none'; }
   isOpen() { return this._open; }
+  dispose() {
+    for (const off of this._off) off?.();
+    this._off = [];
+    this.close();
+  }
 
   _sims() { return this._game.sims ?? []; }
 

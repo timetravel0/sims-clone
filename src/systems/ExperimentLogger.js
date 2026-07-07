@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { simulationNow } from '../core/SimulationTime.js';
 
 const NEGATIVE_TYPES = new Set(['argue', 'insult', 'confront', 'avoid', 'reject_flirt']);
 
@@ -52,6 +53,10 @@ const EVENTS = [
 ];
 
 export class ExperimentLogger {
+  static handles(type) {
+    return EVENTS.includes(type);
+  }
+
   constructor(game = null) {
     this._game = game;
     this._tick = 0;
@@ -433,7 +438,7 @@ export class ExperimentLogger {
 
   activeVisitorDiagnostics() {
     const active = this._game?.visitorSystem?.activeVisits?.() ?? [];
-    const tick = this._game?.tick ?? 0;
+    const tick = simulationNow(this._game);
     const stuck = active.filter(v =>
       (v.leaveByTick && tick > v.leaveByTick + 120) ||
       (v.arrivalTick && tick - v.arrivalTick > 540)

@@ -124,8 +124,8 @@ export class SocialAction extends Action {
     const def = INTERACTIONS[this._type] ?? INTERACTIONS.chat;
 
     const ctx = this._buildContext();
-    const before = socialManager.score(a.id, b.id);
-    const relBefore = dyn ? Math.round(dyn.affinity(a.id, b.id)) : before;
+    const legacyBefore = socialManager.score(a.id, b.id);
+    const relBefore = dyn ? Math.round(dyn.affinity(a.id, b.id)) : legacyBefore;
 
     // Acceptance — consent-gated interactions can be refused
     let accepted = true;
@@ -143,10 +143,9 @@ export class SocialAction extends Action {
       }
     }
 
-    let score, delta;
+    let legacyScore;
     if (!accepted) {
-      score = socialManager.applyOutcome(a.id, b.id, -4, 2, `reject_${this._type}`);
-      delta = score - before;
+      legacyScore = socialManager.applyOutcome(a.id, b.id, -4, 2, `reject_${this._type}`);
       this._changeNeed(a, 'status', -8);
       this._changeNeed(a, 'social', -5);
       this._changeNeed(b, 'autonomy', 5);
@@ -154,15 +153,14 @@ export class SocialAction extends Action {
       b.showBubble('No', 2);
       Logger.info(`[Social] ${a.name} -> ${b.name}: ${this._type} REJECTED`);
     } else {
-      score = socialManager.interact(a.id, b.id, this._type);
-      delta = score - before;
+      legacyScore = socialManager.interact(a.id, b.id, this._type);
       this._applyPayoff();
       if (CHARISMA_TYPES.has(this._type)) {
         skillSystem.gain(a, 'charisma', this._type === 'joke' ? 0.15 : 0.1);
       }
       a.showBubble(`${def.emoji} ${def.label}`, 2.5);
       b.showBubble(def.valence >= 0 ? 'OK' : '!', 2);
-      Logger.info(`[Social] ${a.name} -> ${b.name}: ${this._type} (score ${score})`);
+      Logger.info(`[Social] ${a.name} -> ${b.name}: ${this._type} (score ${legacyScore})`);
     }
 
     // Apply the relationship effect NOW (before measuring relAfter) so the log
@@ -172,26 +170,29 @@ export class SocialAction extends Action {
       dyn.applyInteraction(a.id, b.id, this._type, accepted);
       dyn.markCooldown(a.id, b.id, this._type);
     }
-    const relAfter = dyn ? Math.round(dyn.affinity(a.id, b.id)) : score;
+    const relAfter = dyn ? Math.round(dyn.affinity(a.id, b.id)) : legacyScore;
+    const score = relAfter;
+    const delta = relAfter - relBefore;
     const dominantMotive = dyn?.dominantMotive(a.id, b.id, ctx) ?? 'curiosity';
     this._emitInteraction({ score, delta, accepted, ctx, relBefore, relAfter, dominantMotive });
   }
 
   /** Base acceptance from energy / familiarity / personality (dynamics layered on top). */
   _baseAcceptance() {
-    const rel = socialManager.getRelation(this._simB.id, this._simA.id);
+    const legacy = socialManager.getRelation(this._simB.id, this._simA.id);
     const dynRel = GameContext.socialDynamics?.snapshot?.(this._simB.id, this._simA.id) ?? {};
+    const familiarity = dynRel.familiarity ?? legacy.familiarity ?? 0;
     const p = this._simB.personality;
     const energy = this._simB.needs.get('energy');
     const sa = cfg.socialAcceptance;
     let score = 0;
     score += (energy - sa.energyCenter) * sa.energyWeight;
-    score += rel.familiarity * sa.familiarityWeight;
+    score += familiarity * sa.familiarityWeight;
     score += (p.nice     - 0.5) * sa.niceWeight;
     score += (p.outgoing - 0.5) * sa.outgoingWeight;
     score -= Math.max(0, p.neurotic) * sa.neuroticPenalty;
     if (energy < sa.lowEnergyThreshold) score -= sa.lowEnergyPenalty;
-    if ((dynRel.familiarity ?? rel.familiarity ?? 0) < sa.strangerFamiliarityThreshold && ['chat', 'joke', 'compliment', 'hug'].includes(this._type)) score -= sa.strangerPenalty;
+    if (familiarity < sa.strangerFamiliarityThreshold && ['chat', 'joke', 'compliment', 'hug'].includes(this._type)) score -= sa.strangerPenalty;
     if (this._type === 'flirt') score -= (dynRel.attraction ?? 0) < sa.flirtLowAttractionThreshold ? sa.flirtLowAttractionPenalty : sa.flirtHighAttractionPenalty;
     if (this._type === 'ask_help' && (dynRel.trust ?? 0) < 10) score -= sa.lowTrustAskHelpPenalty;
     if ((dynRel.resentment ?? 0) > sa.highResentmentThreshold && !['apologize', 'forgive', 'confront', 'avoid'].includes(this._type)) score -= sa.highResentmentPenalty;
@@ -289,7 +290,8 @@ export class SocialAction extends Action {
 
   _emitInteraction({ score, delta, accepted, ctx, relBefore, relAfter, dominantMotive }) {
     const a = this._simA, b = this._simB;
-    const rel = socialManager.getRelation(a.id, b.id);
+    const rel = GameContext.socialDynamics?.relationshipView?.(a.id, b.id)
+      ?? socialManager.getRelation(a.id, b.id);
     bus.emit('social:interaction', {
       eventId: `e_${++_eventCounter}`,
       idA: a.id, idB: b.id,

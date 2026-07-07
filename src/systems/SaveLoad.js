@@ -5,7 +5,7 @@
  * SaveLoad itself no longer touches localStorage. Swap the adapter to change
  * backend (e.g. SQLite) — see docs/TECHNICAL.md.
  *
- * Save format version: 2. Slots: 0..2 (slot 0 reserved for auto-save).
+ * Save format version: 3. Slots: 0..2 (slot 0 reserved for auto-save).
  * Loading reloads the page (pending flag in sessionStorage) so the Sim roster
  * is rebuilt cleanly from the save — see Game._boot / Game._startFromSave.
  *
@@ -14,13 +14,28 @@
 import { bus } from '../core/EventBus.js';
 import { LocalStorageAdapter } from '../persistence/LocalStorageAdapter.js';
 
-const SAVE_VERSION = 2;
+/** @typedef {import('../persistence/PersistenceAdapter.js').PersistenceAdapter} PersistenceAdapter */
+
+const SAVE_VERSION = 3;
+const OLDEST_SUPPORTED_VERSION = 2;
 const SLOTS = 3;
+
+function migrateSave(data) {
+  if (data._version === SAVE_VERSION) return data;
+  if (data._version === 2) {
+    const state = {
+      ...(data.state ?? {}),
+      simulationTimeSeconds: data.state?.simulationTimeSeconds ?? data.state?.tick ?? 0,
+    };
+    return { ...data, _version: SAVE_VERSION, state };
+  }
+  return null;
+}
 
 export class SaveLoad {
   /**
    * @param {object} game     Game instance (root reference)
-   * @param {PersistenceAdapter} [adapter]  storage backend (default localStorage)
+   * @param {PersistenceAdapter & {diagnostics?: () => any}} [adapter] storage backend
    */
   constructor(game, adapter = new LocalStorageAdapter(SLOTS)) {
     this._game = game;
@@ -67,8 +82,8 @@ export class SaveLoad {
   async readSlot(slot) {
     const data = await this._adapter.readSlot(slot);
     if (!data) return null;
-    if (!data._version || data._version < SAVE_VERSION) return null;
-    return data;
+    if (!data._version || data._version < OLDEST_SUPPORTED_VERSION || data._version > SAVE_VERSION) return null;
+    return migrateSave(data);
   }
 
   /**

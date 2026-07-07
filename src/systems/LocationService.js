@@ -5,7 +5,7 @@
  * the UI (selected-Sim panel, roster tooltips) and by headless time-by-location
  * metrics. No subscriptions, no state — just a snapshot descriptor.
  *
- * Descriptor: { mode, activity, reason, roomType?, objectId?, objectLabel?, gx?, gz?, action? }
+ * Descriptor: { mode, activity, reason, roomType?, objectId?, objectLabel?, gx?, gz?, action?, untilTime? }
  *   mode: 'on_lot' | 'work' | 'outing' | 'visiting' | 'medical' | 'unknown'
  */
 
@@ -45,7 +45,15 @@ export function describeLocation(sim, ctx = {}) {
   if (sim._outing) {
     const reason = sim._outingReason ?? sim._offLotReason ?? 'other';
     const mode = reason === 'medical' ? 'medical' : 'outing';
-    return { mode, activity: OUTING_LABEL[reason] ?? 'out', reason, action, untilTick: sim._outingUntilTick ?? null };
+    const untilTime = sim._outingUntilTime ?? sim._outingUntilTick ?? null;
+    return {
+      mode,
+      activity: OUTING_LABEL[reason] ?? 'out',
+      reason,
+      action,
+      untilTime,
+      untilTick: untilTime,
+    };
   }
   if (sim._visitorMode) {
     return { mode: 'visiting', activity: 'visiting', reason: sim._visitorMode.reason ?? 'visit', action };

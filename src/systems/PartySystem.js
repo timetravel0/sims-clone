@@ -29,12 +29,18 @@ export class PartySystem {
     this._game   = game;
     this._active = null;   // current party state or null
 
-    bus.on('sim:objectUsed', ({ objectType }) => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('sim:objectUsed', ({ objectType }) => {
       if (this._active && EAT_OBJECTS.has(objectType)) this._bump('meals');
-    });
-    bus.on('social:interaction', () => {
+    }));
+    this._unsubscribers.push(bus.on('social:interaction', () => {
       if (this._active) this._bump('social');
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
   }
 
   get active() { return this._active; }

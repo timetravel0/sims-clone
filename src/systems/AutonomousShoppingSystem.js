@@ -65,11 +65,17 @@ export class AutonomousShoppingSystem {
     this._history = [];
     this._craftCd = opts.craftCd ?? 0;        // scaled-seconds until the next craft is allowed
     this._crisis = new Map();                 // need -> decaying crisis pressure
-    bus.on('sim:objectUsed', e => this._maybeCraft(e));
-    bus.on('need:crisis', e => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('sim:objectUsed', e => this._maybeCraft(e)));
+    this._unsubscribers.push(bus.on('need:crisis', e => {
       if (!e?.need) return;
       this._crisis.set(e.need, (this._crisis.get(e.need) ?? 0) + 1);
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
   }
 
   update(dt) {
@@ -202,18 +208,22 @@ export class AutonomousShoppingSystem {
       affordances: [{ verb: 'use', label: 'Use', utility: { [need]: 10 + handiness * 2, fun: 4 }, duration: 4 }],
     };
 
-    // Crafted objects skip the purchase dedup, but the count cap above bounds them.
+    const placement = this._findPlacementFor(candidate, sim);
+    if (!placement) { this._craftCd = 120; return; }
+
+    // Register only after finding space so failed placement searches cannot
+    // accumulate orphaned blueprints in the persistent catalog.
     const def = this._game.createCustomObject?.(candidate);
     if (!def) return;
-
-    const placement = this._findPlacementFor(def, sim);
-    if (!placement) return;
     const ok = this._game.world.placeFurniture({
       id: def.id, gx: placement.gx, gz: placement.gz, color: def.color,
       needTarget: def.needTarget, restoreRate: def.restoreRate, social: def.social,
       affordances: def.affordances,
     });
-    if (!ok) return;
+    if (!ok) {
+      this._game.objectRegistry?.unregisterCustom?.(def.id);
+      return;
+    }
 
     // Charge materials only once the object is actually placed.
     budget.debit(cost, 'craft', { makerId: sim.id, objectId: def.id });

@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { GameContext } from '../core/GameContext.js';
 
 /**
  * MemorySystem — episodic memory store shared across all Sims.
@@ -34,7 +35,7 @@ export class MemorySystem {
       data:      { ...data },
       intensity: Math.min(1, Math.max(0, intensity)),
       valence:   Math.min(1, Math.max(-1, valence)),
-      gameTime:  (globalThis.window?._game ?? globalThis._game)?.clock?.hour ?? 0,
+      gameTime:  GameContext.hour,
       decayRate,
     };
     const list = this._memories.get(simId);
@@ -93,7 +94,8 @@ export class MemorySystem {
     // In Node.js/headless environments `window` does not exist — the bus event
     // `need:crisis` can still be emitted directly by callers that have access
     // to the DOM; the listener is simply skipped when running headless.
-    globalThis.window?.addEventListener?.('sim:need:crisis', ({ detail: { simId, need, value } }) => {
+    globalThis.window?.addEventListener?.('sim:need:crisis', event => {
+      const { simId, need, value } = /** @type {CustomEvent} */ (event).detail;
       bus.emit('need:crisis', { simId, need, value });
       const intensity = Math.min(1, 1 - value / 15);
       this.record(simId, 'need_crisis', { need, value }, intensity, -0.6, 0.001);
@@ -101,7 +103,7 @@ export class MemorySystem {
 
     on('life:event', ({ simId, simName, type, valence }) => {
       if (!simId) return;
-      const game = globalThis.window?._game ?? globalThis._game;
+      const game = GameContext.game;
       const sims = game?.sims || [];
       for (const sim of sims) {
         if (sim.id === simId) continue;

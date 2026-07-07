@@ -10,6 +10,16 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  build: {
+    rollupOptions: {
+      output: {
+        manualChunks(id) {
+          if (id.includes('/node_modules/three/')) return 'three';
+          if (id.includes('/node_modules/sql.js/')) return 'sqljs';
+        },
+      },
+    },
+  },
   plugins: [{
     name: 'admin-save',
     configureServer(server) {

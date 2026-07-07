@@ -1,4 +1,5 @@
 import { bus } from './EventBus.js';
+import { GameContext } from './GameContext.js';
 
 export class LifeEventBus {
   emit(type, payload = {}) {
@@ -6,7 +7,7 @@ export class LifeEventBus {
       id: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
       type,
       ts: Date.now(),
-      gameTime: window._game?.clock?.hour ?? 0,
+      gameTime: GameContext.hour,
       ...payload,
     };
     bus.emit('life:event', event);

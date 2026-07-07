@@ -1,48 +1,48 @@
 /**
- * GameContext — singleton iniettabile che sostituisce tutti gli accessi diretti
- * a `globalThis.window?._game` nei moduli AI.
+ * GameContext — injectable singleton replacing all direct accesses to
+ * `globalThis.window?._game` in AI/system modules.
  *
- * Vantaggi:
- *  - Testabile in ambiente headless (basta chiamare GameContext.set(mockGame))
- *  - Nessun accoppiamento implicito con il DOM / window globale
- *  - Un unico punto di accesso al game state per tutta la logica AI
+ * Benefits:
+ *  - Testable in headless environments (call GameContext.set(mockGame))
+ *  - No implicit coupling to DOM / global window
+ *  - Single access point for game state across all AI logic
  *
- * Utilizzo:
- *   // All'avvio del gioco (main.js o Game.js):
+ * Usage:
+ *   // At game start (main.js or Game.js):
  *   import { GameContext } from './core/GameContext.js';
  *   GameContext.set(gameInstance);
  *
- *   // Nei moduli AI:
+ *   // In AI modules:
  *   import { GameContext } from '../core/GameContext.js';
  *   const sims   = GameContext.get('sims')   ?? [];
  *   const clock  = GameContext.get('clock');
- *   const game   = GameContext.game;          // accesso diretto all'intero game
+ *   const game   = GameContext.game;          // direct access to the full game
  */
 
 let _game = null;
 
 export const GameContext = {
-  /** Registra l'istanza di gioco. Chiamato una sola volta da main.js. */
+  /** Register the game instance. Called once from main.js. */
   set(game) {
     _game = game;
   },
 
-  /** Restituisce l'intera istanza di gioco. */
+  /** Returns the full game instance. */
   get game() {
     return _game;
   },
 
   /**
-   * Accesso rapido a una proprietà di primo livello del game.
-   * Restituisce undefined in modo sicuro se il game non è ancora inizializzato.
-   * @param {string} key — es. 'sims', 'clock', 'socialDynamics', 'population'
+   * Quick access to a top-level game property.
+   * Returns undefined safely if the game is not yet initialised.
+   * @param {string} key — e.g. 'sims', 'clock', 'socialDynamics', 'population'
    */
   get(key) {
     return _game?.[key];
   },
 
   /**
-   * Restituisce la lista dei Sim, escludendo opzionalmente un ID specifico.
+   * Returns the sim list, optionally excluding one ID.
    * @param {string|null} excludeId
    */
   sims(excludeId = null) {
@@ -50,47 +50,47 @@ export const GameContext = {
     return excludeId ? all.filter(s => s.id !== excludeId) : all;
   },
 
-  /** Restituisce un Sim per ID. */
+  /** Returns a Sim by ID. */
   simById(id) {
     return (_game?.sims ?? []).find(s => s.id === id) ?? null;
   },
 
-  /** Ora del gioco (0–23). Default: 12 se il clock non è disponibile. */
+  /** Game hour (0–23). Default: 12 if clock is not yet available. */
   get hour() {
     return _game?.clock?.hour ?? 12;
   },
 
-  /** Giorno corrente di gioco. */
+  /** Current game day. */
   get day() {
     return _game?.clock?.day ?? 0;
   },
 
-  /** Restituisce il sistema di relazioni sociali. */
+  /** Returns the social dynamics system. */
   get socialDynamics() {
     return _game?.socialDynamics ?? null;
   },
 
-  /** Restituisce il relationship graph. */
+  /** Returns the relationship graph. */
   get relationshipGraph() {
     return _game?.relationshipGraph ?? null;
   },
 
-  /** Restituisce il sistema di popolazione. */
+  /** Returns the population system. */
   get population() {
     return _game?.population ?? null;
   },
 
-  /** Restituisce il memory system globale (cross-Sim). */
+  /** Returns the global (cross-Sim) memory system. */
   get memorySystem() {
     return _game?.memorySystem ?? null;
   },
 
-  /** True se il GameContext è stato inizializzato. */
+  /** True if the GameContext has been initialised. */
   get ready() {
     return _game !== null;
   },
 
-  /** Reset (utile per test). */
+  /** Reset (useful for tests). */
   reset() {
     _game = null;
   },

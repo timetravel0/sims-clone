@@ -31,12 +31,20 @@ export class CareerSystem {
 
     for (const sim of sims) this._initSim(sim);
 
-    bus.on('life:event', payload => this._handleLifeEvent(payload));
-    bus.on('sim:objectUsed', ({ sim, objectType }) => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('life:event', payload => this._handleLifeEvent(payload)));
+    this._unsubscribers.push(bus.on('sim:objectUsed', ({ sim, objectType }) => {
       if (sim && objectType) this.gainSkillFromObject(sim, objectType);
-    });
+    }));
     // Career boost: a global skill level-up in your career's field raises performance.
-    bus.on('skill:levelUp', ({ sim, skill, level }) => this._onSkillLevelUp(sim, skill, level));
+    this._unsubscribers.push(
+      bus.on('skill:levelUp', ({ sim, skill, level }) => this._onSkillLevelUp(sim, skill, level))
+    );
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
   }
 
   _onSkillLevelUp(sim, skill, level) {
@@ -69,8 +77,9 @@ export class CareerSystem {
 
       if (!state.atWork && this._shouldCallInSick(sim)) {
         const health = this._healthState(sim);
-        if (state._sickNotifiedAt !== health?.startedAtTick) {
-          state._sickNotifiedAt = health?.startedAtTick ?? (this._clock?.day ?? 0);
+        const illnessStartedAt = health?.startedAtTime ?? health?.startedAtTick;
+        if (state._sickNotifiedAt !== illnessStartedAt) {
+          state._sickNotifiedAt = illnessStartedAt ?? (this._clock?.day ?? 0);
           bus.emit('career:callInSick', { sim, career, illness: health?.illness ?? null });
         }
         continue;
@@ -108,7 +117,12 @@ export class CareerSystem {
     state.performance = 50;
     state.daysWorked = 0;
     state.atWork = false;
+    state._shiftStarted = false;
     sim._atWork = false;
+    sim._offLotReason = null;
+    this._game?.population?.setOuting?.(sim.id, {
+      state: 'home', reason: null, destination: null, untilTick: 0,
+    });
     bus.emit('career:quit', { simId: sim.id, sim, career: oldCareer?.label ?? 'Unemployed' });
     bus.emit('career:changed', { sim, career: this._career('unemployed') });
     return true;
@@ -133,6 +147,7 @@ export class CareerSystem {
     const state = this._data.get(sim.id) ?? this._initSim(sim);
     const previousCareer = this._career(state.careerId) ?? this._career('unemployed');
     const wasUnemployed = state.careerId === 'unemployed';
+    if (state.careerId === career.id) return true;
 
     // Entry into a career is open (like The Sims). Skill requirements gate
     // promotions/performance, not joining — see _performanceGain().
@@ -145,7 +160,12 @@ export class CareerSystem {
     state.daysWorked = 0;
     state._daysAtLevel = 0;
     state.atWork = false;
+    state._shiftStarted = false;
     sim._atWork = false;
+    sim._offLotReason = null;
+    this._game?.population?.setOuting?.(sim.id, {
+      state: 'home', reason: null, destination: null, untilTick: 0,
+    });
     if (education > 1) {
       for (const skill of Object.keys(career.skillReq ?? {})) {
         skillSystem.gain(sim, skill, (education - 1) * 0.5);
@@ -169,6 +189,15 @@ export class CareerSystem {
   getState(simId) {
     const state = this._data.get(simId);
     return state ? { ...state, skills: { ...state.skills } } : null;
+  }
+
+  remove(simId) {
+    const sim = this._findSim(simId);
+    if (sim) {
+      sim._atWork = false;
+      sim._offLotReason = null;
+    }
+    return this._data.delete(simId);
   }
 
   getCareerData(sim) {
@@ -238,7 +267,10 @@ export class CareerSystem {
         _simId: id,
       };
       this._data.set(id, state);
-      if (sim) sim._atWork = state.atWork;
+      if (sim) {
+        sim._atWork = state.atWork;
+        if (state.atWork) sim._offLotReason = 'work';
+      }
     }
   }
 
@@ -298,6 +330,12 @@ export class CareerSystem {
     state._shiftStarted = true;
     sim._atWork = true;
     sim._offLotReason = 'work';
+    this._game?.population?.setOuting?.(sim.id, {
+      state: 'work',
+      reason: 'work',
+      destination: this._career(state.careerId)?.label ?? 'work',
+      untilTick: 0,
+    });
     bus.emit('career:atWork', { simId: sim.id, sim, careerId: state.careerId });
     bus.emit('story:entry', {
       text: `${sim.name} left for work as ${this._career(state.careerId)?.label ?? 'worker'}.`,
@@ -309,6 +347,9 @@ export class CareerSystem {
     state.atWork = false;
     sim._atWork = false;
     sim._offLotReason = null;
+    this._game?.population?.setOuting?.(sim.id, {
+      state: 'home', reason: null, destination: null, untilTick: 0,
+    });
     if (!state._shiftStarted) return;
     state._shiftStarted = false;
 

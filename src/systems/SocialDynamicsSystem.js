@@ -1,5 +1,6 @@
 import { bus } from '../core/EventBus.js';
 import { DIMENSIONS, DRIFT, INTERACTIONS } from '../config/interactions.js';
+import { GameContext } from '../core/GameContext.js';
 
 /**
  * SocialDynamicsSystem — Social Simulation Core 2.0
@@ -75,6 +76,15 @@ export class SocialDynamicsSystem {
     // familiarity — and stay at affinity 0, so relationships never warmed up.
     return clamp(d.trust * 0.3 + d.affection * 0.4 + d.respect * 0.3 + d.familiarity * 0.1)
       - (d.resentment + d.fear * 0.6);
+  }
+
+  relationshipView(from, to) {
+    const dims = this.snapshot(from, to);
+    return {
+      score: Math.round(this.affinity(from, to)),
+      familiarity: dims.familiarity ?? 0,
+      dims,
+    };
   }
 
   /**
@@ -240,7 +250,7 @@ export class SocialDynamicsSystem {
   _name(id) {
     // population is authoritative for off-lot people (relatives/neighbours/coworkers);
     // sims only holds on-lot Sims, so without this off-lot ids showed as raw p_<uuid>.
-    return globalThis.window?._game?.population?.getPerson?.(id)?.name
+    return GameContext.population?.getPerson?.(id)?.name
         ?? this._sims.find(s => s.id === id)?.name
         ?? id;
   }
@@ -260,31 +270,37 @@ export class SocialDynamicsSystem {
   }
 
   _register() {
-    bus.on('social:interaction', event => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('social:interaction', event => {
       if (event.socialDynamicsApplied) return;
       this.applyInteraction(event.idA, event.idB, event.type, event.accepted !== false);
       this.markCooldown(event.idA, event.idB, event.type);
-    });
+    }));
 
-    bus.on('life:event', ({ simId, affectedIds = [], valence = 0 }) => {
+    this._unsubscribers.push(bus.on('life:event', ({ simId, affectedIds = [], valence = 0 }) => {
       for (const other of affectedIds) {
         if (!simId || !other || simId === other) continue;
         if (valence >= 0) this._apply(other, simId, { affection: 4 * valence, trust: 2 * valence });
         else this._apply(other, simId, { resentment: Math.abs(valence) * 6, fear: Math.abs(valence) * 2 });
       }
-    });
+    }));
 
-    bus.on('goal:completed', ({ simId, targetId, type }) => {
+    this._unsubscribers.push(bus.on('goal:completed', ({ simId, targetId, type }) => {
       if (targetId) this._apply(simId, targetId, { respect: 3, affection: type === 'support_family' ? 4 : 1 });
-    });
+    }));
 
-    bus.on('goal:failed', ({ simId, targetId }) => {
+    this._unsubscribers.push(bus.on('goal:failed', ({ simId, targetId }) => {
       if (targetId) this._apply(targetId, simId, { resentment: 4, trust: -2 });
-    });
+    }));
 
-    bus.on('relationship:romance', ({ idA, idB, amount = 4 }) => {
+    this._unsubscribers.push(bus.on('relationship:romance', ({ idA, idB, amount = 4 }) => {
       this._apply(idA, idB, { attraction: amount, affection: amount * 0.4 });
       this._apply(idB, idA, { attraction: amount * 0.8, affection: amount * 0.3 });
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers ?? []) off?.();
+    this._unsubscribers = [];
   }
 }

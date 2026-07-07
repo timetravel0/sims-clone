@@ -96,6 +96,13 @@ export class ControlPage {
     this._timer = null; this._win = null;
   }
 
+  dispose() {
+    if (this._saveTimer) clearTimeout(this._saveTimer);
+    this._saveTimer = null;
+    if (this._win && !this._win.closed) this._win.close();
+    this.close();
+  }
+
   _members() {
     const pop = this._game.population;
     return (this._game.sims ?? []).filter(s =>

@@ -6,6 +6,7 @@ import { Pathfinder }   from '../ai/Pathfinder.js';
 import { Mood }         from './Mood.js';
 import { Personality }  from './Personality.js';
 import { bus }          from '../core/EventBus.js';
+import { GameContext }  from '../core/GameContext.js';
 
 let _idCounter = 0;
 const SPEED = 3.5;
@@ -221,9 +222,9 @@ export class Sim {
 
   /** The Sim physically standing on (or essentially on) a cell, if any. */
   _blockerAt(x, z) {
-    const sims = (globalThis.window?._game ?? globalThis._game)?.sims || [];
+    const sims = GameContext.sims(this.id);
     return sims.find(s =>
-      s !== this && !s._atWork && !s._outing &&
+      !s._atWork && !s._outing &&
       Math.hypot(s.worldX - x, s.worldZ - z) < 0.55
     ) || null;
   }

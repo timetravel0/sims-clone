@@ -7,8 +7,10 @@ export class HouseholdGoalSystem {
     this._days = 0;
     this._status = 'active';
     this._resetAtDay = null;
-    bus.on('clock:dayChanged', () => this._tick());
+    this._off = bus.on('clock:dayChanged', () => this._tick());
   }
+
+  dispose() { this._off?.(); this._off = null; }
 
   get progress() { return { days: this._days, target: TARGET_DAYS, score: TARGET_SCORE, status: this._status }; }
 

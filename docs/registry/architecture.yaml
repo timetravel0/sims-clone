@@ -1,0 +1,352 @@
+# Architecture Decision Registry
+#
+# PURPOSE: Single source of truth for key architectural stances that all ADRs
+# must agree on. Skills check this before writing new ADRs to detect conflicts
+# at authoring time — before stories are created against contradictory decisions.
+#
+# RULES:
+#   - Register a stance when it constrains how OTHER systems must be built.
+#     An internal implementation detail that affects only one ADR does not need
+#     to be registered.
+#   - Never delete entries — set status: superseded_by: ADR-NNNN instead.
+#   - When a stance changes: update the entry, set revised: to today's date,
+#     add a comment with the old value, and run /architecture-review to check
+#     what ADRs are now invalidated.
+#   - adr: is the authoritative source. All other ADRs that depend on this
+#     stance list themselves in referenced_by.
+#
+# WRITTEN BY: /architecture-decision (Phase 5 — after ADR is approved)
+# READ BY:    /architecture-decision (Step 2 — before authoring begins)
+#             /architecture-review (Phase 4 — cross-ADR conflict baseline)
+#             /create-stories (to embed architectural constraints in stories)
+#             /dev-story (to check implementation against accepted stances)
+#
+# SEARCH PATTERNS (for skills using Grep):
+#   All state owners:       Grep pattern="^  - state:" path="docs/registry/architecture.yaml"
+#   Who owns player_health: Grep pattern="state: player_health"
+#   All signal contracts:   Grep pattern="pattern: signal"
+#   Budget for combat:      Grep pattern="system: combat"
+#   All forbidden patterns: Grep pattern="^  - pattern:" (forbidden_patterns section)
+#   Superseded entries:     Grep pattern="status: superseded"
+
+version: 1
+last_updated: "2026-06-25"
+
+# ─── STATE OWNERSHIP ─────────────────────────────────────────────────────────
+# Who is the authoritative owner of each piece of shared game state.
+# Conflicts: two ADRs claiming to own the same state = data race / authority bug.
+#
+# Register state when it is READ or WRITTEN by more than one system.
+# Internal-only state (never accessed by another system) does not need to be registered.
+#
+# Required fields: state, owner_system, adr, interface, referenced_by[], added
+# interface: how other systems access this state (read-only property, method call,
+#   signal, shared resource, etc.) — this is the contract other ADRs depend on.
+
+state_ownership:
+  - state: person_records
+    status: active
+    owner_system: PopulationSystem
+    adr: docs/architecture/adr-0007-population-and-entity-identity.md
+    interface: "population.getPerson(id) → personRecord | null; population.allPeople() → Iterator; population.householdMembers()"
+    write_access: PopulationSystem-only   # other systems read; PopulationSystem writes
+    referenced_by:
+      - docs/architecture/adr-0007-population-and-entity-identity.md
+    added: 2026-06-25
+    revised: ""
+
+  - state: active_sims
+    status: active
+    owner_system: Game
+    adr: docs/architecture/adr-0007-population-and-entity-identity.md
+    interface: "game.sims[] — authoritative array of currently rendered + simulated Sims"
+    write_access: Game-only   # _spawnSim / _despawnSim manage the array
+    referenced_by:
+      - docs/architecture/adr-0007-population-and-entity-identity.md
+    added: 2026-06-25
+    revised: ""
+
+# Example:
+#
+# state_ownership:
+#   - state: player_health
+#     status: active           # active | superseded_by: ADR-NNNN
+#     owner_system: health-system
+#     adr: docs/architecture/adr-0001-health-system.md
+#     interface: "HealthComponent.current_health (read-only float, range 0–max_health)"
+#     write_access: health-system-only   # only owner can write; others read
+#     referenced_by:
+#       - docs/architecture/adr-0001-health-system.md
+#       - docs/architecture/adr-0003-combat-system.md   # reads to apply damage
+#       - docs/architecture/adr-0007-ui-system.md       # reads to display HUD
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── INTERFACE CONTRACTS ──────────────────────────────────────────────────────
+# How systems are required to communicate with each other.
+# Conflicts: one ADR expects signal, another expects direct call = integration bug.
+#
+# Register a contract when the communication pattern between two systems is
+# explicitly decided in an ADR and other systems must follow the same pattern.
+#
+# pattern options: signal | direct_call | event_bus | shared_resource | rpc | none
+
+interfaces:
+  - contract: cross_system_communication
+    status: active
+    pattern: event_bus
+    producer: any-system
+    consumers:
+      - any-system   # all systems subscribe via bus.on / bus.onPersistent
+    adr: docs/architecture/adr-0003-eventbus-communication.md
+    signal_signature: "bus.emit(event: 'domain:event', payload) — persistent listeners fire before transient"
+    referenced_by:
+      - docs/architecture/adr-0003-eventbus-communication.md
+      - docs/architecture/adr-0001-threejs-view-layer.md
+    added: 2026-06-25
+    revised: ""
+
+  - contract: system_update_signature
+    status: active
+    pattern: direct_call
+    producer: GameLoop (browser) / HeadlessRuntime (headless)
+    consumers:
+      - all-systems
+    adr: docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    signal_signature: "system.update(scaled) — scaled = 0.05 * clock.speed; dt is always 0.05, never variable"
+    referenced_by:
+      - docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    added: 2026-06-25
+    revised: ""
+
+  - contract: config_access_pattern
+    status: active
+    pattern: direct_call
+    producer: config/gameConfig.json (Tier 1) + src/config/*.js (Tier 2)
+    consumers:
+      - all-systems
+    adr: docs/architecture/adr-0005-data-driven-configuration.md
+    signal_signature: "import cfg from '../config/gameConfig.js'; cfg.section.key — always via the shim, never direct JSON path"
+    referenced_by:
+      - docs/architecture/adr-0005-data-driven-configuration.md
+    added: 2026-06-25
+    revised: ""
+
+  - contract: game_state_access_in_ai
+    status: active
+    pattern: direct_call
+    producer: Game / HeadlessRuntime
+    consumers:
+      - all-ai-modules   # SimBrain, UtilityAIPlanner, NeedDrivenPlanner, SocialAction, etc.
+    adr: docs/architecture/adr-0008-ai-decision-pipeline.md
+    signal_signature: "GameContext.set(game) once at startup; GameContext.sims(excludeId) / .get(key) / .hour / .socialDynamics / etc. in AI modules"
+    referenced_by:
+      - docs/architecture/adr-0008-ai-decision-pipeline.md
+    added: 2026-06-25
+    revised: ""
+
+# Example:
+#
+# interfaces:
+#   - contract: damage_delivery
+#     status: active
+#     pattern: signal          # how the producer notifies consumers
+#     producer: combat-system
+#     consumers:
+#       - health-system        # receives damage_dealt signal, applies to health
+#       - ui-system            # receives damage_dealt signal, shows damage number
+#       - audio-system         # receives damage_dealt signal, plays SFX
+#     adr: docs/architecture/adr-0003-combat-system.md
+#     signal_signature: "damage_dealt(amount: float, target: Node, is_crit: bool)"
+#     referenced_by:
+#       - docs/architecture/adr-0003-combat-system.md
+#       - docs/architecture/adr-0001-health-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── PERFORMANCE BUDGETS ──────────────────────────────────────────────────────
+# Frame time allocations per system, against a defined total frame budget.
+# Conflicts: allocations that sum to more than the total budget = unshippable.
+#
+# Register a budget when an ADR explicitly claims a frame time allocation.
+# The registry lets /architecture-review verify the total doesn't exceed the target.
+
+performance_budgets: []
+
+# Example:
+#
+# performance_budgets:
+#   - target_fps: 60
+#     total_frame_budget_ms: 16.6
+#     platform: PC             # PC | Console | Mobile | All
+#     adr: docs/architecture/adr-0000-performance-targets.md
+#     added: 2026-03-26
+#     revised: ""
+#
+#   - system: combat
+#     status: active
+#     budget_ms: 2.0
+#     adr: docs/architecture/adr-0003-combat-system.md
+#     notes: "Includes physics queries, hitbox evaluation, and damage calculation"
+#     referenced_by:
+#       - docs/architecture/adr-0003-combat-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── API DECISIONS ───────────────────────────────────────────────────────────
+# Which engine APIs are chosen for which purpose across the project.
+# Conflicts: two ADRs using different APIs for the same purpose = inconsistent
+# implementation that breaks when one system expects the other's API.
+#
+# Register an API decision when the choice is non-obvious and other ADRs might
+# make a different choice for the same purpose without knowing this was decided.
+
+api_decisions:
+  - purpose: simulation_timestep
+    status: active
+    api: "Fixed 20 Hz discrete loop — TICK_MS = 50ms, dt = 0.05s always"
+    not: "Variable rAF dt or single large step per game-minute in headless"
+    adr: docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    reason: "Deterministic dt required for headless/browser parity; variable dt produces different results at 30 vs 144 fps"
+    referenced_by:
+      - docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    added: 2026-06-25
+    revised: ""
+
+  - purpose: json_config_loading
+    status: active
+    api: "import cfg from '../../config/gameConfig.json' with { type: 'json' } via src/config/gameConfig.js shim"
+    not: "Direct JSON fetch at runtime; duplicate import paths bypassing the shim"
+    adr: docs/architecture/adr-0005-data-driven-configuration.md
+    reason: "Shim centralises the JSON path; import assertion required for Node.js + Vite without a transform step"
+    referenced_by:
+      - docs/architecture/adr-0005-data-driven-configuration.md
+    added: 2026-06-25
+    revised: ""
+
+  - purpose: random_number_generation
+    status: active
+    api: "Mulberry32 monkey-patch — Math.random = mulberry32(seed); seeded via ?seed=N URL param (browser) or HeadlessRuntime constructor (headless)"
+    not: "Per-system rng argument threading; crypto.getRandomValues; per-module singletons"
+    adr: docs/architecture/adr-0006-deterministic-rng.md
+    reason: "Zero callsite changes; all Math.random() calls across 30+ files get seeding for free"
+    referenced_by:
+      - docs/architecture/adr-0006-deterministic-rng.md
+    added: 2026-06-25
+    revised: ""
+
+  - purpose: relationship_state_for_new_features
+    status: active
+    api: "SocialDynamicsSystem — 8-dim directed model; read via GameContext.socialDynamics.affinity/snapshot/explainRelation"
+    not: "SocialManager for new features (legacy gating only); direct relationship map writes bypassing EventBus"
+    adr: docs/architecture/adr-0009-relationship-model-authority.md
+    reason: "SocialDynamicsSystem is the designated primary model going forward; SocialManager is legacy-only for affordance gating"
+    referenced_by:
+      - docs/architecture/adr-0009-relationship-model-authority.md
+    added: 2026-06-25
+    revised: ""
+
+# Example:
+#
+# api_decisions:
+#   - purpose: physics_raycast
+#     status: active
+#     api: PhysicsServer3D.space_get_direct_state()
+#     not: RayCast3D node     # explicitly banned for this purpose
+#     adr: docs/architecture/adr-0002-physics-architecture.md
+#     reason: "Direct server calls avoid per-frame node overhead; 3× faster in profiling"
+#     referenced_by:
+#       - docs/architecture/adr-0002-physics-architecture.md
+#       - docs/architecture/adr-0003-combat-system.md
+#     added: 2026-03-26
+#     revised: ""
+
+
+# ─── FORBIDDEN PATTERNS ──────────────────────────────────────────────────────
+# Architecture anti-patterns explicitly banned by accepted ADRs.
+# When writing a new ADR, check this list — if the proposed approach matches
+# a forbidden pattern, it must be reworked before the ADR can be Accepted.
+#
+# Register a pattern when an ADR explicitly bans it AND other ADRs might
+# unknowingly use it (i.e., it's a tempting but wrong approach for this project).
+
+forbidden_patterns:
+  - pattern: wall_clock_reads_in_system_update
+    status: active
+    description: "System update() methods must not call Date.now() or performance.now() to measure elapsed time. Use the scaled dt argument instead."
+    why: "Wall-clock reads make behavior speed-dependent and non-deterministic across machines. The dt contract (0.05 * clock.speed) is the only correct time source in update()."
+    adr: docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    added: 2026-06-25
+
+  - pattern: module_singleton_without_headless_reset
+    status: active
+    description: "Any module-level singleton that accumulates state must be reset in HeadlessRuntime's constructor. Omitting this causes cross-run contamination (run N inherits depleted state from run N-1)."
+    why: "Headless runs share the same module import graph. Without explicit reset(), singletons like budgetSystem carry state between runs and produce unreliable test results."
+    adr: docs/architecture/adr-0004-simulation-loop-and-timestep.md
+    added: 2026-06-25
+
+  - pattern: hardcoded_numeric_tuning_knob
+    status: active
+    description: "Numeric values that affect game feel or balance (decay rates, thresholds, weights, prices) must not be hardcoded as module-level consts in system files. They belong in config/gameConfig.json."
+    why: "Hardcoded tuning values require code changes and code review to adjust; gameConfig.json separates the tuning surface from logic and allows JSON-only balance diffs."
+    adr: docs/architecture/adr-0005-data-driven-configuration.md
+    added: 2026-06-25
+
+  - pattern: headless_test_without_seed_applied
+    status: active
+    description: "Tests that assert on specific random outcomes must not run against HeadlessRuntime until the seed-application gap is fixed (mulberry32 not called in constructor). Writing seed-specific assertions before the fix produces flaky tests."
+    why: "HeadlessRuntime stores this.seed but does not apply it to Math.random — system calls are unseeded. Asserted random outcomes will differ between runs."
+    adr: docs/architecture/adr-0006-deterministic-rng.md
+    added: 2026-06-25
+
+  - pattern: persistent_state_on_sim_object
+    status: active
+    description: "State that must outlive a Sim's on-lot time (relationship scores, career history, memories, skill levels) must not be stored on the Sim object. It belongs in the person record owned by PopulationSystem."
+    why: "Sims are de-rendered when off-lot, at work, or dead. Sim.id and Sim.* fields are lost when the Sim is despawned. Only personRecord data survives the full lifecycle."
+    adr: docs/architecture/adr-0007-population-and-entity-identity.md
+    added: 2026-06-25
+
+  - pattern: direct_window_game_access_in_ai
+    status: active
+    description: "AI modules must not access window._game, globalThis._game, or any global game reference directly. Use GameContext.get(key), GameContext.sims(), etc. instead."
+    why: "Direct global access breaks headless testability (no window object in Node.js) and creates implicit coupling to browser globals that fail silently in tests."
+    adr: docs/architecture/adr-0008-ai-decision-pipeline.md
+    added: 2026-06-25
+
+  - pattern: ai_stage_above_critical_needs
+    status: active
+    description: "No new AI behavior may be inserted above stage [1] (critical physical needs preemption) in SimBrain.update(). Any new interrupt or planning stage must be inserted at stage [2] or lower."
+    why: "Stage [1] is a survival guarantee — a Sim must always be able to address critical hunger/bladder/energy before any other behavior. Inserting above it could prevent the Sim from eating and cause starvation death."
+    adr: docs/architecture/adr-0008-ai-decision-pipeline.md
+    added: 2026-06-25
+
+  - pattern: direct_relationship_write_bypassing_eventbus
+    status: active
+    description: "Relationship state must not be written directly to SocialManager, RelationshipGraph, or SocialDynamicsSystem from outside the system. All writes go through bus events: social:interaction, relationship:romance, relationship:rivalry."
+    why: "All three systems subscribe to the same events and maintain independent read models. A direct write to one system causes the others to diverge — the sync guarantee breaks."
+    adr: docs/architecture/adr-0009-relationship-model-authority.md
+    added: 2026-06-25
+
+# Example:
+#
+# forbidden_patterns:
+#   - pattern: autoload_singleton_coupling
+#     status: active
+#     description: "Systems must not directly reference Autoload singletons by name.
+#       Use dependency injection or signals instead."
+#     why: "Tight coupling to Autoloads makes systems untestable in isolation and
+#       creates hidden dependencies that break when Autoload load order changes."
+#     adr: docs/architecture/adr-0001-health-system.md
+#     added: 2026-03-26
+#
+#   - pattern: direct_cross_system_state_write
+#     status: active
+#     description: "A system must never write to state owned by another system.
+#       Use signals or method calls on the owner instead."
+#     why: "Direct state writes create race conditions and break the state
+#       ownership model. The owning system must be the sole writer."
+#     adr: docs/architecture/adr-0000-architecture-principles.md
+#     added: 2026-03-26

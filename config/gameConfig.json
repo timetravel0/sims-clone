@@ -198,6 +198,12 @@
       "price": 120
     },
     "treadmill": {
+      "utility": {
+        "fun": 14,
+        "energy": -12,
+        "status": 10,
+        "hygiene": -5
+      },
       "price": 1800
     },
     "desk": {

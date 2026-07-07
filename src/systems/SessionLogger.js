@@ -28,7 +28,6 @@ const LOG_ENDPOINT = 'http://127.0.0.1:1421/log';
 const WATCHED_EVENTS = [
   'story:entry',
   'sim:died',
-  'sim:death',
   'budget:insufficient',
   'budget:changed',
   'food:eatAborted',
@@ -70,11 +69,17 @@ export class SessionLogger {
       sims: game.sims?.map(s => ({ id: s.id, name: s.name })),
     });
 
+    this._unsubscribers = [];
     for (const type of WATCHED_EVENTS) {
-      bus.on(type, payload => {
+      this._unsubscribers.push(bus.on(type, payload => {
         if (this._isHHEvent(type, payload)) this._push(type, payload);
-      });
+      }));
     }
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
   }
 
   // ── Called from game loop ─────────────────────────────────────────────────

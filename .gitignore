@@ -6,3 +6,25 @@ package-lock.json
 headless-runs/
 .data/
 logs/
+
+# === Claude Code Local ===
+.claude/settings.local.json
+CLAUDE.local.md
+production/session-logs/
+production/session-state/active.md
+
+# === Secrets ===
+.env
+.env.local
+.env.*.local
+*.pem
+*.key
+credentials.json
+secrets.json
+
+
+.claude/
+.github/
+CCGS Skill Testing Framework/
+CLAUDE.md
+

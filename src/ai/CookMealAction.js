@@ -3,6 +3,7 @@ import { bus }          from '../core/EventBus.js';
 import { budgetSystem } from '../systems/BudgetSystem.js';
 import { skillSystem }  from '../systems/SkillSystem.js';
 import { pickRecipe }   from '../config/recipes.js';
+import { GameContext }  from '../core/GameContext.js';
 
 const MEAL_COST = 15; // § per meal — parity with the old fridge eat
 // Hunger restored by meal quality tier.
@@ -137,7 +138,7 @@ export class CookMealAction extends Action {
     // Group meal: feed other present, hungry household members from the servings.
     let served = 1;
     if (this._table && this._recipe.servings > 1) {
-      const sims = globalThis.window?._game?.sims ?? [];
+      const sims = GameContext.sims();
       const others = sims.filter(s =>
         s.id !== this._sim.id && !s._isVisitor && !s._atWork && !s._outing &&
         (s.needs?.get?.('hunger') ?? 100) < 60);
@@ -164,7 +165,7 @@ export class CookMealAction extends Action {
     const hygieneMult = 1 + (100 - (this._world.kitchenHygiene ?? 100)) / 100;
     if (Math.random() < poisoningChance(tier, this._cookSkill) * hygieneMult) {
       bus.emit('food:poisoning', { simId: this._sim.id, simName: this._sim.name, quality: tier });
-      globalThis.window?._game?.healthSystem?.reportIncident?.(
+      GameContext.game?.healthSystem?.reportIncident?.(
         this._sim.id, 0.5, 'food_poisoning', { illness: 'food poisoning', cause: 'food_poisoning' });
     }
 

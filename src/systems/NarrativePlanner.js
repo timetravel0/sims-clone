@@ -1,5 +1,6 @@
 import { memorySystem }  from './MemorySystem.js';
 import { bus }           from '../core/EventBus.js';
+import { GameContext }   from '../core/GameContext.js';
 
 /**
  * NarrativePlanner — generates narrative story entries from significant events.
@@ -27,20 +28,21 @@ export class NarrativePlanner {
   }
 
   _isHH(simId) {
-    return window._game?.population?.isHouseholdMember?.(simId) ?? false;
+    return GameContext.population?.isHouseholdMember?.(simId) ?? false;
   }
 
   _nameFor(simId, fallback) {
     const valid = n => n && n !== 'undefined';
     if (valid(fallback)) return fallback;
     const found = this._sims.find(s => s.id === simId)?.name
-      ?? globalThis.window?._game?.population?.getPerson?.(simId)?.name; // off-lot people
+      ?? GameContext.population?.getPerson?.(simId)?.name;
     return valid(found) ? found : null;
   }
 
   _registerListeners() {
+    this._unsubscribers = [];
     // Social beats — both parties must be household
-    bus.on('social:interaction', ({ nameA, nameB, type, score, delta, idA, idB }) => {
+    this._unsubscribers.push(bus.on('social:interaction', ({ nameA, nameB, type, score, delta, idA, idB }) => {
       if (!this._isHH(idA) || !this._isHH(idB)) return;
       if (type === 'hug' && score > 60) {
         this._announceIfNew(`${idA}:${idB}`, `${nameA} and ${nameB} are now Best Friends 💚`, 'positive');
@@ -51,10 +53,10 @@ export class NarrativePlanner {
       } else {
         bus.emit('story:entry', { text: `${nameA} and ${nameB} argued (${type})`, cat: 'drama' });
       }
-    });
+    }));
 
     // Emotion beats — household only
-    bus.on('emotion:triggered', ({ simId, simName, type, intensity }) => {
+    this._unsubscribers.push(bus.on('emotion:triggered', ({ simId, simName, type, intensity }) => {
       if (!this._isHH(simId)) return;
       if (intensity < 0.6) return;
       const name = this._nameFor(simId, simName);
@@ -70,10 +72,10 @@ export class NarrativePlanner {
         hope:       `${name} feels a spark of hope`,
       };
       if (phrases[type]) bus.emit('story:entry', { text: phrases[type], cat: this._catForEmotion(type) });
-    });
+    }));
 
     // Mood tier change — household only; resolve name from simId if missing
-    bus.on('sim:moodChanged', ({ simId, name, from, to }) => {
+    this._unsubscribers.push(bus.on('sim:moodChanged', ({ simId, name, from, to }) => {
       if (!this._isHH(simId)) return;
       const n = this._nameFor(simId, name);
       if (!n) return;
@@ -82,10 +84,10 @@ export class NarrativePlanner {
       if (from === 'miserable' && (to === 'happy' || to === 'neutral')) {
         bus.emit('story:entry', { text: `${n} makes a comeback 💪`, cat: 'positive' });
       }
-    });
+    }));
 
     // Memory recorded — household only
-    bus.on('memory:recorded', ({ memory }) => {
+    this._unsubscribers.push(bus.on('memory:recorded', ({ memory }) => {
       if (memory.intensity < 0.75) return;
       if (!this._isHH(memory.simId)) return;
       if (memory.type === 'need_crisis') {
@@ -95,9 +97,9 @@ export class NarrativePlanner {
           cat: 'need'
         });
       }
-    });
+    }));
 
-    bus.on('life:event', ({ simId, simName, type, valence }) => {
+    this._unsubscribers.push(bus.on('life:event', ({ simId, simName, type, valence }) => {
       if (!this._isHH(simId)) return;
       const labels = {
         promoted: 'promotion',
@@ -112,7 +114,12 @@ export class NarrativePlanner {
         text: `${name}'s ${labels[type]} ripples through the household`,
         cat: valence >= 0 ? 'positive' : 'gossip',
       });
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers ?? []) off?.();
+    this._unsubscribers = [];
   }
 
   _announceIfNew(pairKey, text, cat) {

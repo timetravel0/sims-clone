@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { GameContext } from '../core/GameContext.js';
 
 const CORE_NEEDS = ['hunger', 'energy', 'bladder', 'hygiene', 'comfort', 'fun', 'social', 'room'];
 const WARM_ACTIONS = new Set(['chat', 'joke', 'compliment', 'hug', 'comfort', 'offer_help', 'ask_help', 'apologize', 'forgive']);
@@ -138,13 +139,13 @@ export class WellbeingAmbition {
   }
 
   _familyMembers() {
-    const game = globalThis.window?._game;
+    const game = GameContext.game;
     return (game?.sims ?? []).filter(s => !s._isVisitor && (game?.population?.isHouseholdMember?.(s.id) ?? true));
   }
 
   _isFamily(id) {
     if (!id) return false;
-    const game = globalThis.window?._game;
+    const game = GameContext.game;
     return !!game?.population?.isHouseholdMember?.(id);
   }
 

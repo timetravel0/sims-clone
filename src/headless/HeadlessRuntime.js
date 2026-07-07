@@ -39,6 +39,8 @@ import { AutonomousConstructionSystem } from '../systems/AutonomousConstructionS
 import { describeLocation } from '../systems/LocationService.js';
 import { DoctorService }    from '../systems/DoctorService.js';
 import { HouseholdPlanner } from '../systems/HouseholdPlanner.js';
+import { advanceSimulationTime } from '../core/SimulationTime.js';
+import { SimulationScheduler } from '../core/SimulationScheduler.js';
 
 // Fidelity: the browser advances on a fixed 20 Hz timestep (GameLoop TICK_MS),
 // i.e. dt=0.05s per frame. Movement (step = SPEED·dt), path-block timers and the
@@ -81,6 +83,7 @@ export class HeadlessRuntime {
     this.seed = seed;
     this.clock = { hour: 8, speed, paused: false, day: 0, weekday: 0 };
     this.tick = 0;
+    this.simulationTimeSeconds = 0;
     this.sims = [];
     this.selectedSim = null;
     this.relationshipSnapshots = [];
@@ -136,6 +139,7 @@ export class HeadlessRuntime {
     this.householdPlanner   = new HouseholdPlanner(this);
     this._weather = weatherSystem;
     this._moodEngine = moodEngine;
+    this._simulationScheduler = new SimulationScheduler(this);
 
     for (const sim of this.sims) skillSystem.register(sim);
   }
@@ -160,6 +164,7 @@ export class HeadlessRuntime {
   update(dt = SUBSTEP_DT) {
     if (this.clock.paused) return;
     const scaled = dt * this.clock.speed;
+    advanceSimulationTime(this, scaled);
 
     this.dayNight.update(scaled);
     this.clock.hour = this.dayNight.time * 24;
@@ -168,43 +173,7 @@ export class HeadlessRuntime {
     if (newDay > this.clock.day) { this.clock.day = newDay; bus.emit('clock:dayChanged', { day: newDay }); }
     else this.clock.day = newDay;
 
-    for (const sim of this.sims) {
-      if (sim._atWork || sim._outing) {
-        if (sim.mesh.visible) this._sendOffLot(sim);
-        continue;
-      }
-      if (!sim.mesh.visible) this._returnOnLot(sim);
-      sim.update(scaled);
-    }
-
-    memorySystem.update(scaled);
-    this.experimentLogger.update(scaled);
-    this._narrative.update(scaled);
-    this.world.update(scaled);
-    this.ageSystem.update(scaled);
-    this.healthSystem?.update?.(scaled);
-    this.doctor?.update?.();
-    this.careerSystem.update(scaled);
-    this.scheduleSystem.update(scaled);
-    this.partySystem.update(scaled);
-    this.socialDynamics.update(scaled);
-    this.population.update?.(scaled);
-    this.offLotSimulation.update(scaled);
-    this.visitorSystem.update(scaled);
-    this.autonomousShopping.update(scaled);
-    this.layoutPlanner.update(scaled);
-
-    this._weather.update(scaled);
-    const deltas = this._weather.getMoodDeltas();
-    for (const sim of this.sims) {
-      if (sim._atWork || sim._outing) continue;
-      for (const [need, delta] of Object.entries(deltas)) sim.needs?.delta?.(need, delta * scaled);
-      const roomBonus = this.roomDetector?.moodBonusAt(sim.gx, sim.gz) ?? 0;
-      if (roomBonus) sim.needs?.delta?.('room', roomBonus * scaled * 0.5);
-      sim._mood = this._moodEngine.compute(sim);
-      sim._moodLabel = this._moodEngine.getMoodLabel(sim);
-    }
-    skillSystem.update(scaled / 86400);
+    this._simulationScheduler.update(scaled);
   }
 
   createCustomObject(def) { return this.objectRegistry?.registerCustom?.(def); }
@@ -333,6 +302,15 @@ export class HeadlessRuntime {
   dispose() {
     for (const off of this._unsubscribers) off?.();
     this._unsubscribers = [];
+    this.romanceSystem?.dispose?.();
+    this.relationshipGraph?.dispose?.();
+    this.careerSystem?.dispose?.();
+    this.socialDynamics?.dispose?.();
+    this.visitorSystem?.dispose?.();
+    this.autonomousShopping?.dispose?.();
+    this.partySystem?.dispose?.();
+    this.construction?.dispose?.();
+    this._narrative?.dispose?.();
     this.experimentLogger?.dispose?.();
     this.doctor?.dispose?.();
     this.householdPlanner?.dispose?.();
@@ -354,7 +332,8 @@ export class HeadlessRuntime {
   }
 
   _registerMetricEvents() {
-    this._unsubscribers.push(...HEADLESS_METRIC_EVENTS.map(type =>
+    const supplemental = HEADLESS_METRIC_EVENTS.filter(type => !ExperimentLogger.handles(type));
+    this._unsubscribers.push(...supplemental.map(type =>
       bus.on(type, payload => { if (this._isHHPayload(payload)) this.experimentLogger.record(type, payload); })
     ));
   }

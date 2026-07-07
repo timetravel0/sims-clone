@@ -75,12 +75,30 @@ export class EmoteRenderer {
     this._active  = new Map();
 
     const isHH = sim => sim && !sim._isVisitor;
-    bus.on('mood:changed',        ({ sim, next })        => { if (isHH(sim)) this._show(sim, MOOD_EMOJI[next] ?? '😐', 3.0); });
-    bus.on('social:interaction',  ({ simA, type })       => { if (isHH(simA)) this._show(simA, INTERACTION_EMOJI[type] ?? '💬', 2.5); });
-    bus.on('skill:levelUp',       ({ sim, skill })       => { if (isHH(sim)) this._show(sim, (SKILL_EMOJI[skill] ?? '⬆') + '⬆', 2.0); });
-    bus.on('weather:changed',     ({ next })             => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('mood:changed', ({ sim, next }) => {
+      if (isHH(sim)) this._show(sim, MOOD_EMOJI[next] ?? '😐', 3.0);
+    }));
+    this._unsubscribers.push(bus.on('social:interaction', ({ simA, type }) => {
+      if (isHH(simA)) this._show(simA, INTERACTION_EMOJI[type] ?? '💬', 2.5);
+    }));
+    this._unsubscribers.push(bus.on('skill:levelUp', ({ sim, skill }) => {
+      if (isHH(sim)) this._show(sim, (SKILL_EMOJI[skill] ?? '⬆') + '⬆', 2.0);
+    }));
+    this._unsubscribers.push(bus.on('weather:changed', ({ next }) => {
       for (const s of this._sims) if (isHH(s)) this._show(s, WEATHER_EMOJI[next] ?? '🌤', 2.0);
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
+    for (const entry of this._active.values()) {
+      this._scene.remove(entry.sprite);
+      entry.sprite.material.map.dispose();
+      entry.sprite.material.dispose();
+    }
+    this._active.clear();
   }
 
   _show(sim, emoji, ttl) {

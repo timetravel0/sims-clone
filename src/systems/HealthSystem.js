@@ -2,6 +2,7 @@ import { bus } from '../core/EventBus.js';
 import { memorySystem } from './MemorySystem.js';
 import { budgetSystem } from './BudgetSystem.js';
 import cfg from '../config/gameConfig.js';
+import { simulationNow } from '../core/SimulationTime.js';
 
 const ILLNESSES = [
   { id: 'cold', label: 'cold' },
@@ -39,7 +40,9 @@ export class HealthSystem {
       this._setIll(person, illness, nextSeverity, { cause, ...details });
     } else {
       person.health.severity = nextSeverity;
-      person.health.incidentAtTick = this._game.tick ?? 0;
+      const now = simulationNow(this._game);
+      person.health.incidentAtTime = now;
+      person.health.incidentAtTick = now;
       bus.emit('health:stateChanged', {
         personId: person.id,
         personName: person.name,
@@ -101,7 +104,7 @@ export class HealthSystem {
   _updatePerson(person) {
     if (person.dead) return;
     const sim = this._game.sims?.find?.(s => s.id === person.id) ?? null;
-    const health = person.health ?? { state: 'healthy', severity: 0 };
+    let health = person.health ?? { state: 'healthy', severity: 0 };
 
     // ── Starvation ladder ────────────────────────────────────────────────────
     if (sim) {
@@ -123,6 +126,7 @@ export class HealthSystem {
         }
         if (c >= STARVE_ILL_CYCLES && health.state === 'healthy') {
           this._setIll(person, 'starvation', 0.75, { cause: 'starvation' });
+          health = person.health;
         }
       } else {
         person._starveCycles = 0; // reset when Sim has eaten
@@ -144,11 +148,13 @@ export class HealthSystem {
       sim.needs?.delta?.('social', -0.006 * factor);
     }
 
-    const elapsed = (this._game.tick ?? 0) - (health.startedAtTick ?? this._game.tick ?? 0);
+    const now = simulationNow(this._game);
+    const elapsed = now - (health.startedAtTime ?? health.startedAtTick ?? now);
     const recoveryDelay = Math.round((cfg.health?.recoveryBase ?? 120) + (health.severity ?? 0) * (cfg.health?.recoverySeverity ?? 180));
     if (health.state === 'ill' && elapsed >= recoveryDelay) {
       person.health.state = 'recovering';
-      person.health.recoverAtTick = this._game.tick ?? 0;
+      person.health.recoverAtTime = now;
+      person.health.recoverAtTick = now;
       bus.emit('health:stateChanged', {
         personId: person.id,
         personName: person.name,
@@ -161,7 +167,7 @@ export class HealthSystem {
     }
 
     if (health.state === 'recovering') {
-      const recoverElapsed = (this._game.tick ?? 0) - (health.recoverAtTick ?? this._game.tick ?? 0);
+      const recoverElapsed = now - (health.recoverAtTime ?? health.recoverAtTick ?? now);
       if (recoverElapsed >= 90 && Math.random() < 0.55) this._recover(person, { cause: 'natural' });
     }
   }
@@ -173,6 +179,9 @@ export class HealthSystem {
       state: 'healthy',
       illness: null,
       severity: 0,
+      startedAtTime: null,
+      recoverAtTime: null,
+      incidentAtTime: null,
       startedAtTick: null,
       recoverAtTick: null,
       incidentAtTick: null,
@@ -198,8 +207,8 @@ export class HealthSystem {
     const next = this._game.population?.setHealthState?.(person.id, 'ill', {
       illness,
       severity: Math.min(1, Math.max(severity, person.health?.severity ?? 0)),
-      startedAtTick: this._game.tick ?? 0,
-      incidentAtTick: meta.cause === 'offlot_incident' ? (this._game.tick ?? 0) : null,
+      startedAtTime: simulationNow(this._game),
+      incidentAtTime: meta.cause === 'offlot_incident' ? simulationNow(this._game) : null,
       cause: meta.cause ?? 'natural',
       location: meta.location ?? null,
     });
@@ -234,13 +243,22 @@ export class HealthSystem {
   }
 
   _killSim(person, sim) {
-    person.dead = true;
     person._starveCycles = 0;
+    const marked = this._game.population?.markDead?.(person.id, { cause: 'starvation' });
+    if (!marked) person.dead = true;
     if (sim) {
-      if (sim.mesh) sim.mesh.visible = false;
-      const idx = this._game.sims?.indexOf?.(sim) ?? -1;
-      if (idx >= 0) this._game.sims.splice(idx, 1);
-      this._game.population?.deactivatePerson?.(person.id);
+      this._game.careerSystem?.remove?.(person.id);
+      if (this._game._despawnSim) {
+        this._game._despawnSim(sim);
+      } else {
+        if (sim.mesh) sim.mesh.visible = false;
+        const idx = this._game.sims?.indexOf?.(sim) ?? -1;
+        if (idx >= 0) this._game.sims.splice(idx, 1);
+      }
+      if (this._game.selectedSim === sim) {
+        this._game.selectedSim = this._game.sims?.[0] ?? null;
+        this._game.selectedSim?.setSelected?.(true);
+      }
     }
     bus.emit('sim:died', { personId: person.id, personName: person.name, cause: 'starvation' });
     bus.emit('story:entry', {

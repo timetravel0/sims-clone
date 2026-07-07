@@ -32,8 +32,6 @@ import { AutonomousShoppingSystem } from '../systems/AutonomousShoppingSystem.js
 import { RomanceSystem }       from '../systems/RomanceSystem.js';
 import { ExperimentLogger }    from '../systems/ExperimentLogger.js';
 import { LifeCyclePanel }      from '../ui/LifeCyclePanel.js';
-import { LifePage }            from '../ui/LifePage.js';
-import { ControlPage }         from '../ui/ControlPage.js';
 import { MemoryInspectorPanel } from '../ui/MemoryInspectorPanel.js';
 import { LifecycleNotifier }   from '../ui/LifecycleNotifier.js';
 import { AgeSystem }           from '../systems/AgeSystem.js';
@@ -48,7 +46,6 @@ import { weatherSystem }       from '../systems/WeatherSystem.js';
 import { moodEngine }          from '../systems/MoodEngine.js';
 import { EmoteRenderer }       from '../systems/EmoteRenderer.js';
 import { SkillPanel }          from '../ui/SkillPanel.js';
-import { ExperimentDashboard } from '../ui/ExperimentDashboard.js';
 import { PhonePanel }          from '../ui/PhonePanel.js';
 import { SIM_DEFS, TRAIT_AXIS, STARTER_CAREERS } from '../config/defaultPopulation.js';
 import cfg                      from '../config/gameConfig.js';
@@ -60,6 +57,8 @@ import { AutonomousConstructionSystem } from '../systems/AutonomousConstructionS
 import { HouseholdPlanner }   from '../systems/HouseholdPlanner.js';
 import { LayoutPlanner }      from '../world/LayoutPlanner.js';
 import { SessionLogger }      from '../systems/SessionLogger.js';
+import { advanceSimulationTime } from './SimulationTime.js';
+import { SimulationScheduler } from './SimulationScheduler.js';
 
 function creatorDefToSimDef(def) {
   const traits = {};
@@ -76,7 +75,15 @@ export class Game {
     this.selectedSim = null;
     this.clock       = { hour: 8, speed: cfg.time?.defaultSpeed ?? 1, paused: false, day: 0, weekday: 0 };
     this.tick        = 0;   // monotonic update counter (used by MemorySystem salience)
+    this.simulationTimeSeconds = 0;
+    this._unsubscribers = [];
     this.ready       = this._boot();
+  }
+
+  _listen(type, handler) {
+    const off = bus.on(type, handler);
+    this._unsubscribers.push(off);
+    return off;
   }
 
   _makeSaveLoad() {
@@ -107,14 +114,21 @@ export class Game {
         if (data) { this._startFromSave(data); return; }
       }
 
-      if (!anchorEl) { this._init(SIM_DEFS); return; }
+      if (!anchorEl) {
+        this._init(SIM_DEFS);
+        this._startAutoSave();
+        return;
+      }
 
       const saves = (await sl.slotList()).filter(s => !s.empty);
       if (saves.length === 0) { this._showCreator(); return; }
       this._showStartMenu(saves, sl);
     } catch (err) {
       console.error('[Game] boot persistence failed; starting new game flow', err);
-      if (!anchorEl) this._init(SIM_DEFS);
+      if (!anchorEl) {
+        this._init(SIM_DEFS);
+        this._startAutoSave();
+      }
       else this._showCreator();
     }
   }
@@ -122,11 +136,12 @@ export class Game {
   _showCreator() {
     const creator = new SimCreator();
     creator.show();
-    bus.on('simcreator:done', ({ householdName, simDefs, relationships, budget }) => {
+    this._listen('simcreator:done', ({ householdName, simDefs, relationships, budget }) => {
       this.householdName = householdName;
       const defs = (simDefs ?? []).map(creatorDefToSimDef);
       this._init(defs.length ? defs : SIM_DEFS);
       this._applyCreatorSetup(simDefs ?? [], relationships ?? [], budget);
+      this._startAutoSave();
     });
   }
 
@@ -221,6 +236,11 @@ export class Game {
     }));
     this._init(defs.length ? defs : SIM_DEFS);
     this.restore(state);
+    this._startAutoSave();
+  }
+
+  _startAutoSave() {
+    this._saveLoad?.startAutoSave?.(5);
   }
 
   _init(simDefs = SIM_DEFS) {
@@ -279,7 +299,6 @@ export class Game {
     this.socialDynamics  = new SocialDynamicsSystem(this.sims);   // Social Core 2.0
     this._saveLoad       = this._makeSaveLoad();
     this._saveSlotPanel  = new SaveSlotPanel(this._saveLoad, this.clock);
-    this._saveLoad.startAutoSave(5);   // auto-save slot 0 every 5 min
     this.godMode         = new GodMode(this);
     this.buildMode       = new BuildMode(this.world, this._scene, this._renderer, this._camera);
     // ── Build: budget, walls, rooms ───────────────────────────────────────
@@ -311,7 +330,7 @@ export class Game {
     this._moodEngine    = moodEngine;
 
     // React to weather light updates
-    bus.on('weather:lightUpdate', ({ light, intensity }) => {
+    this._listen('weather:lightUpdate', ({ light, intensity }) => {
       if (!light) return;
       this._dirLight.color.setHex(light.skyColor);
       this._dirLight.intensity = light.mult * intensity * 1.2 + 0.2;
@@ -328,21 +347,21 @@ export class Game {
     this._phonePanel = new PhonePanel(this);
 
     this._lifecyclePanel    = new LifeCyclePanel(this); // fallback overlay if popups blocked
-    this._lifePage          = new LifePage(this);
-    this._controlPage       = new ControlPage(this); // unified God/Admin page
+    this._lifePage          = null;
+    this._controlPage       = null;
     this._memoryInspector   = new MemoryInspectorPanel();
     this.householdGoalSystem = new HouseholdGoalSystem(this);
     this.construction        = new AutonomousConstructionSystem(this);
     this.layoutPlanner       = new LayoutPlanner(this.world);
     this.householdPlanner    = new HouseholdPlanner(this);
     this.sessionLog          = new SessionLogger(this);
-    window._game = this; // expose for console access to sessionLog
     this._lifecycleNotifier = new LifecycleNotifier('lifecycle-toast');
     this._skillPanel    = new SkillPanel(this);
     // BuildPanel is created by UIManager — don't duplicate it here.
     this._roomOverlay   = new RoomOverlay(this.roomDetector);
-    this._experimentDashboard = new ExperimentDashboard(this);
+    this._experimentDashboard = null;
     this._emoteRenderer = new EmoteRenderer(this._scene, this.sims);
+    this._simulationScheduler = new SimulationScheduler(this);
 
     bus.emit('sim:selected', { sim: this.selectedSim });
 
@@ -379,62 +398,19 @@ export class Game {
   _update(dt) {
     if (this.clock.paused) return;
     const scaled = dt * this.clock.speed;
+    advanceSimulationTime(this, scaled);
 
     this.dayNight.update(scaled);
     this.clock.hour = this.dayNight.time * 24;
     this.clock.weekday = Math.floor(this.dayNight.totalDays ?? 0) % 7;
+    const previousDay = this.clock.day;
     this.clock.day = Math.floor(this.dayNight.totalDays ?? 0);
+    if (this.clock.day > previousDay) {
+      bus.emit('clock:dayChanged', { day: this.clock.day, previousDay });
+    }
     this.tick += 1;
 
-    // Sims — those at work or out (outing) are hidden and frozen (off the lot)
-    for (const sim of this.sims) {
-      if (sim._atWork || sim._outing) {
-        if (sim.mesh.visible) this._sendToWork(sim);
-        continue;
-      }
-      if (!sim.mesh.visible) this._returnFromWork(sim);
-      sim.update(scaled);
-    }
-
-    // Systems
-    memorySystem.update(scaled);         // decay memories
-    this.experimentLogger.update(scaled);
-    this._narrative.update(scaled);      // story beats
-    this.world.update(scaled);
-    this.ageSystem.update(scaled);
-    this.healthSystem?.update?.(scaled);
-    this.doctor?.update?.();
-    this.careerSystem.update(scaled);
-    this.scheduleSystem.update(scaled);
-    this.partySystem.update(scaled);
-    this.socialDynamics.update(scaled);
-    this.population.update?.(scaled);
-    this.offLotSimulation.update(scaled);
-    this.visitorSystem.update(scaled);
-    this.autonomousShopping.update(scaled);
-    this.layoutPlanner?.update(scaled);
-    this.sessionLog?.update(scaled);
-
-    // Sprint 4 systems
-    this._weather.update(scaled);
-    // Apply weather mood deltas to each sim
-    const deltas = this._weather.getMoodDeltas();
-    for (const sim of this.sims) {
-      if (sim._atWork || sim._outing) continue;   // away (work/outing) — don't simulate needs/mood
-      for (const [need, delta] of Object.entries(deltas)) {
-        sim.needs?.delta?.(need, delta * scaled);
-      }
-      // Enclosed-room bonus feeds the 'room' need (ponytail: 0.5 = tuning knob)
-      const roomBonus = this.roomDetector?.moodBonusAt(sim.gx, sim.gz) ?? 0;
-      if (roomBonus) sim.needs?.delta?.('room', roomBonus * scaled * 0.5);
-      // Recompute mood score; stored on sim for external access
-      sim._mood      = this._moodEngine.compute(sim);
-      sim._moodLabel = this._moodEngine.getMoodLabel(sim);
-    }
-    // Skill decay (convert seconds → days: 1 day = 86400s sim-time)
-    skillSystem.update(scaled / 86400);
-    // Emote sprites
-    this._emoteRenderer.update(scaled);
+    this._simulationScheduler.update(scaled);
   }
 
   _render() {
@@ -508,6 +484,20 @@ export class Game {
     bus.emit('sim:despawned', { simId: sim.id });
   }
 
+  _handleSimDeath({ simId, simName, cause }) {
+    const sim = this.sims.find(s => s.id === simId);
+    if (!sim) return false;
+    this.population?.markDead?.(simId, { cause });
+    this.careerSystem?.remove?.(simId);
+    this._despawnSim(sim);
+    bus.emit('sim:died', { personId: simId, personName: simName ?? sim.name, cause });
+    bus.emit('story:entry', {
+      text: `${simName ?? sim.name} è morto/a di ${cause === 'old_age' ? 'vecchiaia' : cause}.`,
+      cat: 'life_event',
+    });
+    return true;
+  }
+
   /** Hide a Sim and halt its AI while it's away at work. */
   _sendToWork(sim) {
     sim.mesh.visible = false;
@@ -542,6 +532,37 @@ export class Game {
 
   start() {
     if (!this._loop?._running) this._loop?.start();
+  }
+
+  dispose() {
+    this._loop?.stop?.();
+    this._saveLoad?.stopAutoSave?.();
+    for (const system of [
+      this.romanceSystem,
+      this.relationshipGraph,
+      this.socialDynamics,
+      this.careerSystem,
+      this.doctor,
+      this.visitorSystem,
+      this.autonomousShopping,
+      this.partySystem,
+      this.construction,
+      this.householdPlanner,
+      this.householdGoalSystem,
+      this.experimentLogger,
+      this.sessionLog,
+      this._narrative,
+      this._emoteRenderer,
+      this._lifePage,
+      this._controlPage,
+      this._experimentDashboard,
+    ]) {
+      system?.dispose?.();
+    }
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
+    if (window._game === this) window._game = null;
+    if (GameContext.game === this) GameContext.reset();
   }
 
   _bindToolbar() {
@@ -580,15 +601,27 @@ export class Game {
 
     // "Life" opens a separate page listing every family member's info.
     // Popup blocked → fall back to the single-Sim LifeCyclePanel overlay.
-    q('btn-lifecycle')?.addEventListener('click', () => {
+    const lifeButton = q('btn-lifecycle');
+    lifeButton?.addEventListener('pointerenter', () => void this._loadLifePage());
+    lifeButton?.addEventListener('focus', () => void this._loadLifePage());
+    lifeButton?.addEventListener('click', () => {
       const opened = this._lifePage?.open();
-      if (!opened) this._lifecyclePanel?.toggle();
+      if (!opened) {
+        void this._loadLifePage();
+        this._lifecyclePanel?.toggle();
+      }
     });
 
     // "God" opens the unified God/Admin page; popup blocked → inline GodPanel.
-    q('btn-god')?.addEventListener('click', () => {
+    const godButton = q('btn-god');
+    godButton?.addEventListener('pointerenter', () => void this._loadControlPage());
+    godButton?.addEventListener('focus', () => void this._loadControlPage());
+    godButton?.addEventListener('click', () => {
       const opened = this._controlPage?.open();
-      if (!opened) this._godPanel?.toggle();
+      if (!opened) {
+        void this._loadControlPage();
+        this._godPanel?.toggle();
+      }
     });
 
     // Sprint 4 — skill panel
@@ -615,7 +648,7 @@ export class Game {
     const fundsEl = q('bt-funds');
     const renderFunds = v => { if (fundsEl) fundsEl.textContent = '§' + Math.round(v).toLocaleString(); };
     renderFunds(this.budgetSystem.funds);
-    bus.on('budget:changed', ({ next }) => renderFunds(next));
+    this._listen('budget:changed', ({ next }) => renderFunds(next));
 
     q('btn-expand-lot')?.addEventListener('click', () => this._showExpandMenu());
 
@@ -627,25 +660,14 @@ export class Game {
       const guests = this.sims.filter(s => s !== host);
       this.partySystem.start(host, guests);
     });
-    bus.on('party:started', () => partyBtn?.classList.add('active'));
-    bus.on('party:ended',   () => partyBtn?.classList.remove('active'));
+    this._listen('party:started', () => partyBtn?.classList.add('active'));
+    this._listen('party:ended',   () => partyBtn?.classList.remove('active'));
 
-    bus.on('sim:death', ({ simId, simName, cause }) => {
-      const sim = this.sims.find(s => s.id === simId);
-      if (!sim) return;
-      // Remove from scene and sim list
-      sim.dispose?.();
-      this.sims = this.sims.filter(s => s.id !== simId);
-      if (this.selectedSim?.id === simId) {
-        this.selectedSim = this.sims[0] ?? null;
-        if (this.selectedSim) bus.emit('sim:selected', { sim: this.selectedSim });
-      }
-      bus.emit('story:entry', { text: `${simName} è morto/a di ${cause === 'old_age' ? 'vecchiaia' : cause}.`, cat: 'life_event' });
-    });
+    this._listen('sim:death', payload => this._handleSimDeath(payload));
 
     // Move-in is fully autonomous (RomanceSystem decides + does the data join);
     // we just reflect it visually (flip an on-lot visitor, or spawn a partner).
-    bus.on('romance:moveInAccepted', ({ visitorId }) => this._moveInVisual(visitorId));
+    this._listen('romance:moveInAccepted', ({ visitorId }) => this._moveInVisual(visitorId));
 
     // Social Core 2.0 — experiment dashboard (opens in its own window)
     q('btn-lab')?.addEventListener('click', () => this._openLab());
@@ -693,17 +715,35 @@ export class Game {
     else this.population.activatePerson(visitorId);
   }
 
+  async _loadLifePage() {
+    if (this._lifePage) return this._lifePage;
+    const { LifePage } = await import('../ui/LifePage.js');
+    return this._lifePage ??= new LifePage(this);
+  }
+
+  async _loadControlPage() {
+    if (this._controlPage) return this._controlPage;
+    const { ControlPage } = await import('../ui/ControlPage.js');
+    return this._controlPage ??= new ControlPage(this);
+  }
+
   /** Open the rich dashboard in a separate window; fall back to inline panel. */
-  _openLab() {
+  async _openLab() {
     if (this._labWin && !this._labWin.closed) { this._labWin.focus(); return; }
     const win = window.open('dashboard.html', 'sims-lab', 'width=1180,height=820');
     if (win) { this._labWin = win; return; }
     // Popup blocked → use the inline panel instead
-    this._experimentDashboard?.toggle();
+    if (!this._experimentDashboard) {
+      const { ExperimentDashboard } = await import('../ui/ExperimentDashboard.js');
+      this._experimentDashboard = new ExperimentDashboard(this);
+    }
+    this._experimentDashboard.toggle();
   }
 
   serialise() {
     return {
+      tick:     this.tick,
+      simulationTimeSeconds: this.simulationTimeSeconds,
       clock:    this.clock,
       dayNight: {
         time:      this.dayNight?.time ?? this.clock.hour / 24,
@@ -726,6 +766,7 @@ export class Game {
       age: this.ageSystem.serialise(),
       career: this.careerSystem.serialise(),
       health: this.healthSystem?.serialise?.() ?? null,
+      doctor: this.doctor?.serialise?.() ?? null,
       customObjects: this.objectRegistry?.serialiseCustom?.() ?? [],
       // Sprint 4
       weather:  this._weather.serialise(),
@@ -742,6 +783,8 @@ export class Game {
 
   restore(state) {
     if (!state) return;
+    this.tick = state.tick ?? this.tick ?? 0;
+    this.simulationTimeSeconds = state.simulationTimeSeconds ?? state.tick ?? this.simulationTimeSeconds ?? 0;
     Object.assign(this.clock, state.clock);
     if (this.dayNight && state.dayNight?.time !== undefined) {
       this.dayNight.time = state.dayNight.time;
@@ -777,6 +820,7 @@ export class Game {
     if (state.age)                this.ageSystem.restore(state.age);
     if (state.career)             this.careerSystem.restore(state.career);
     if (state.health)             this.healthSystem?.restore?.(state.health);
+    if (state.doctor)             this.doctor?.restore?.(state.doctor);
     // Sprint 4
     if (state.weather)            this._weather.restore(state.weather);
     if (state.skills)             skillSystem.restore(state.skills);

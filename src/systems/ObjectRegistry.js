@@ -13,6 +13,11 @@ import { OBJECT_DEFS, SKILL_BY_OBJECT } from '../config/objectCatalog.js';
 const _registry = new Map();
 let _customSeq = 0;
 
+function _syncCustomSeq(id) {
+  const match = /^custom_object_(\d+)$/.exec(String(id ?? ''));
+  if (match) _customSeq = Math.max(_customSeq, Number(match[1]));
+}
+
 function _cloneAffordances(affordances = []) {
   return (affordances ?? []).map(aff => ({
     ...aff,
@@ -21,6 +26,7 @@ function _cloneAffordances(affordances = []) {
 }
 
 function _normalizeCustom(def = {}) {
+  if (def.id) _syncCustomSeq(def.id);
   const id = def.id || `custom_object_${++_customSeq}`;
   const useEffects = def.useEffects ?? def.onUseEffects ?? null;
   const onUse = typeof def.onUse === 'function'
@@ -40,9 +46,9 @@ function _normalizeCustom(def = {}) {
     height: 1,
     onUse,
     social: false,
-    custom: true,
     ...def,
     id,
+    custom: true,
     affordances: _cloneAffordances(def.affordances),
     useEffects: useEffects ? { ...useEffects } : null,
   };
@@ -74,6 +80,9 @@ export const ObjectRegistry = {
   },
   registerCustom(def) {
     const normalized = _normalizeCustom(def);
+    if (_registry.has(normalized.id)) {
+      throw new Error(`ObjectRegistry: id "${normalized.id}" already registered`);
+    }
     this.register(normalized);
     return this.get(normalized.id);
   },
@@ -85,12 +94,19 @@ export const ObjectRegistry = {
       if (def.custom) _registry.delete(id);
     }
   },
+  unregisterCustom(id) {
+    if (!_registry.get(id)?.custom) return false;
+    return _registry.delete(id);
+  },
   serialiseCustom() {
     return this.all().filter(def => def.custom).map(_serialisableCustom);
   },
   restoreCustom(defs = []) {
     this.clearCustom();
-    for (const def of defs ?? []) this.registerCustom(def);
+    for (const def of defs ?? []) {
+      if (this.has(def.id)) continue;
+      this.registerCustom(def);
+    }
   },
 };
 

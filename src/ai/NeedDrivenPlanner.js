@@ -3,6 +3,8 @@ import { CookMealAction }                from './CookMealAction.js';
 import { memorySystem }                  from '../systems/MemorySystem.js';
 import { Logger }                        from '../utils/Logger.js';
 import { bus }                           from '../core/EventBus.js';
+import { GameContext }                   from '../core/GameContext.js';
+import { simulationNow }                 from '../core/SimulationTime.js';
 
 const NEED_EMOJI = {
   hunger:  '🍔 Hungry',
@@ -28,7 +30,7 @@ const THRESHOLD = {
 };
 
 const CRISIS_THRESHOLD = 15;
-const CRISIS_COOLDOWN_TICKS = 180;
+const CRISIS_COOLDOWN_SECONDS = 180;
 
 export class NeedDrivenPlanner {
   constructor(sim) {
@@ -89,10 +91,10 @@ export class NeedDrivenPlanner {
   }
 
   _emitCrisis(need, value) {
-    const tick = globalThis.window?._game?.tick ?? 0;
+    const tick = simulationNow(GameContext.game);
     const key = `${this._sim.id}:${need}`;
     const last = this._lastCrisisTickByNeed.get(key) ?? -Infinity;
-    if (tick - last < CRISIS_COOLDOWN_TICKS) return;
+    if (tick - last < CRISIS_COOLDOWN_SECONDS) return;
     this._lastCrisisTickByNeed.set(key, tick);
     bus.emit('need:crisis', {
       simId: this._sim.id,

@@ -19,9 +19,9 @@ const DECAY_RATE    = 0.001;  // per simulated day
 export class SkillSystem {
   constructor() {
     /** @type {Map<string, Record<string, number>>} simId → skills */
-    this._data = new Map();
+    this._data = /** @type {Map<string, Record<string, number>>} */ (new Map());
     /** @type {Map<string, Record<string, number>>} simId → highest emitted integer level per skill */
-    this._emittedLevels = new Map();
+    this._emittedLevels = /** @type {Map<string, Record<string, number>>} */ (new Map());
     this._tickAccum = 0;
     bus.onPersistent?.('sim:objectUsed', ({ sim, objectType }) => {
       if (sim && objectType) this.gainFromObject(sim, objectType);
@@ -102,20 +102,28 @@ export class SkillSystem {
     this._data.clear();
     this._emittedLevels.clear();
     for (const [id, skills] of Object.entries(data)) {
-      const normalized = this._blankSkills(skills);
+      const normalized = this._blankSkills(/** @type {Record<string, number>} */ (skills));
       this._data.set(id, normalized);
       this._emittedLevels.set(id, this._levelsFrom(normalized));
     }
   }
 
-  _blankSkills(overrides = {}) {
-    const skills = {};
+  /**
+   * @param {Record<string, number>} [overrides]
+   * @returns {Record<string, number>}
+   */
+  _blankSkills(overrides = /** @type {Record<string, number>} */ ({})) {
+    const skills = /** @type {Record<string, number>} */ ({});
     for (const s of SKILLS) skills[s] = Number(overrides[s] ?? 0);
     return skills;
   }
 
-  _levelsFrom(skills = {}) {
-    const levels = {};
+  /**
+   * @param {Record<string, number>} [skills]
+   * @returns {Record<string, number>}
+   */
+  _levelsFrom(skills = /** @type {Record<string, number>} */ ({})) {
+    const levels = /** @type {Record<string, number>} */ ({});
     for (const s of SKILLS) levels[s] = Math.floor(skills[s] ?? 0);
     return levels;
   }

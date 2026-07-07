@@ -20,10 +20,15 @@ export class RomanceSystem {
   }
 
   _register() {
-    bus.on('social:interaction', event => this._onSocial(event));
+    this._off = bus.on('social:interaction', event => this._onSocial(event));
   }
 
-  _isHH(id) { return window._game?.population?.isHouseholdMember?.(id) ?? false; }
+  dispose() {
+    this._off?.();
+    this._off = null;
+  }
+
+  _isHH(id) { return this._population?.isHouseholdMember?.(id) ?? false; }
 
   _onSocial(event) {
     const { idA, idB, nameA, nameB, type, delta, accepted } = event;
@@ -55,10 +60,11 @@ export class RomanceSystem {
     this._announceRomance(idA, idB, nameA, nameB);
     this._maybeCommitPair(idA, idB);
 
-    if (this._monogamyBreach(idA, idB, type)) {
+    const breach = this._monogamyBreach(idA, idB, type);
+    if (breach) {
       this._penaliseBreach(idA, idB, type);
     }
-    this._triggerJealousy(event);
+    if (type === 'flirt' && accepted !== false) this._triggerJealousy(event);
   }
 
   _announceRomance(idA, idB, nameA, nameB) {
@@ -178,12 +184,12 @@ export class RomanceSystem {
   }
 
   _gameSim(id) {
-    return globalThis.window?._game?.sims?.find?.(s => s.id === id) ?? null;
+    return this._sims.find(s => s.id === id) ?? null;
   }
 
   _name(id) {
     return this._sims.find(s => s.id === id)?.name
-      ?? globalThis.window?._game?.population?.getPerson?.(id)?.name
+      ?? this._population?.getPerson?.(id)?.name
       ?? id;
   }
 

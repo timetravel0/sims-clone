@@ -1,6 +1,7 @@
 import { bus } from '../core/EventBus.js';
 import { DEFAULT_EXTERNALS } from '../config/defaultPopulation.js';
 import { FAMILY_RULES, EDUCATION, defaultFertility } from '../config/familyRules.js';
+import { deadlineAfter, simulationNow } from '../core/SimulationTime.js';
 
 /**
  * PopulationSystem — separates the *people* who exist in the world from the
@@ -120,9 +121,12 @@ export class PopulationSystem {
         state: def.health?.state ?? def.healthState ?? 'healthy',
         illness: def.health?.illness ?? def.illness ?? null,
         severity: def.health?.severity ?? def.severity ?? 0,
-        startedAtTick: def.health?.startedAtTick ?? def.illnessStartedTick ?? null,
-        recoverAtTick: def.health?.recoverAtTick ?? def.recoverAtTick ?? null,
-        incidentAtTick: def.health?.incidentAtTick ?? def.incidentAtTick ?? null,
+        startedAtTime: def.health?.startedAtTime ?? def.health?.startedAtTick ?? def.illnessStartedTick ?? null,
+        recoverAtTime: def.health?.recoverAtTime ?? def.health?.recoverAtTick ?? def.recoverAtTick ?? null,
+        incidentAtTime: def.health?.incidentAtTime ?? def.health?.incidentAtTick ?? def.incidentAtTick ?? null,
+        startedAtTick: def.health?.startedAtTick ?? def.health?.startedAtTime ?? def.illnessStartedTick ?? null,
+        recoverAtTick: def.health?.recoverAtTick ?? def.health?.recoverAtTime ?? def.recoverAtTick ?? null,
+        incidentAtTick: def.health?.incidentAtTick ?? def.health?.incidentAtTime ?? def.incidentAtTick ?? null,
       },
       role: def.role ?? 'stranger',
       householdId,
@@ -132,8 +136,10 @@ export class PopulationSystem {
       offLotState: def.offLotState ?? 'home',
       offLotReason: def.offLotReason ?? null,
       offLotDestination: def.offLotDestination ?? null,
-      offLotStateUntilTick: def.offLotStateUntilTick ?? 0,
-      lastOffLotTransitionTick: def.lastOffLotTransitionTick ?? 0,
+      offLotStateUntilTime: def.offLotStateUntilTime ?? def.offLotStateUntilTick ?? 0,
+      offLotStateUntilTick: def.offLotStateUntilTick ?? def.offLotStateUntilTime ?? 0,
+      lastOffLotTransitionTime: def.lastOffLotTransitionTime ?? def.lastOffLotTransitionTick ?? 0,
+      lastOffLotTransitionTick: def.lastOffLotTransitionTick ?? def.lastOffLotTransitionTime ?? 0,
       lastSeenAt: def.lastSeenAt ?? null,
       partnerId: def.partnerId ?? null,
       parentIds: uniqueIds(def.parentIds),
@@ -210,6 +216,7 @@ export class PopulationSystem {
     const parentA = this.getPerson(parentAId);
     const parentB = this.getPerson(parentBId);
     if (!this.canHaveChild(parentAId, parentBId)) return null;
+    if (this._birthBlockedReason(parentAId, parentBId)) return null;
     const householdId = parentA?.householdId ?? parentB?.householdId ?? 'home';
     const gender = def.gender ?? (Math.random() < 0.5 ? '♂ Male' : '♀ Female');
     const child = this._person({
@@ -280,8 +287,6 @@ export class PopulationSystem {
   }
 
   _embodyChild(person) {
-    person.embodied = true;
-    const parentSim = this._game?.sims?.find(s => person.parentIds?.includes(s.id) && !s._atWork && !s._outing);
     // ponytail: use randomAvailableCell — parent+1 often lands in furniture
     const spawnCell = this._game?.world?.randomAvailableCell?.({}) ?? null;
     const gx = spawnCell?.x ?? null;
@@ -290,6 +295,7 @@ export class PopulationSystem {
       id: person.id, name: person.name, color: person.color, traits: person.traits, gender: person.gender,
     }, gx, gz);
     if (!sim) return;
+    person.embodied = true;
     this.adoptHouseholdSim(sim, {
       id: person.id, name: person.name, color: person.color, traits: person.traits, gender: person.gender,
       householdId: person.householdId, homeLotId: person.homeLotId, familyId: person.familyId,
@@ -444,6 +450,22 @@ export class PopulationSystem {
     return true;
   }
 
+  markDead(personId, { cause = null } = {}) {
+    const person = this.getPerson(personId);
+    if (!person || person.dead) return false;
+    if (person.partnerId) this.clearPartner(person.id);
+    person.dead = true;
+    person.deathCause = cause;
+    person.activeSimId = null;
+    person.offLotState = 'unavailable';
+    person.offLotReason = 'deceased';
+    person.offLotDestination = null;
+    person.offLotStateUntilTime = 0;
+    person.offLotStateUntilTick = 0;
+    this._active.delete(person.id);
+    return true;
+  }
+
   getPartner(personId) {
     return this.getPerson(this.getPerson(personId)?.partnerId ?? null);
   }
@@ -510,24 +532,39 @@ export class PopulationSystem {
     return Math.max(graph.score(aId, bId, 'romance'), graph.score(bId, aId, 'romance')) >= 35;
   }
 
-  setOuting(personId, { state = 'outing', reason = 'outing', destination = null, untilTick = null } = {}) {
+  setOuting(personId, {
+    state = 'outing',
+    reason = 'outing',
+    destination = null,
+    untilTime = null,
+    untilTick = null,
+  } = {}) {
     const person = this.getPerson(personId);
     if (!person) return null;
     const prev = person.offLotState ?? 'home';
+    const changed = prev !== state
+      || person.offLotReason !== reason
+      || person.offLotDestination !== destination;
     person.offLotState = state;
     person.offLotReason = reason;
     person.offLotDestination = destination;
-    person.offLotStateUntilTick = untilTick ?? person.offLotStateUntilTick ?? 0;
-    person.lastOffLotTransitionTick = this._game?.tick ?? 0;
-    person.lastSeenAt = this._game?.tick ?? 0;
-    bus.emit('offlot:stateChanged', {
-      personId: person.id,
-      personName: person.name,
-      previous: prev,
-      state,
-      reason,
-      destination,
-    });
+    const deadline = untilTime ?? untilTick ?? person.offLotStateUntilTime ?? person.offLotStateUntilTick ?? 0;
+    person.offLotStateUntilTime = deadline;
+    person.offLotStateUntilTick = deadline;
+    if (changed) {
+      const now = simulationNow(this._game);
+      person.lastOffLotTransitionTime = now;
+      person.lastOffLotTransitionTick = now;
+      person.lastSeenAt = now;
+      bus.emit('offlot:stateChanged', {
+        personId: person.id,
+        personName: person.name,
+        previous: prev,
+        state,
+        reason,
+        destination,
+      });
+    }
     return person;
   }
 
@@ -535,14 +572,23 @@ export class PopulationSystem {
     const person = this.getPerson(personId);
     if (!person) return null;
     const prev = person.health?.state ?? 'healthy';
+    const startedAtTime = meta.startedAtTime ?? meta.startedAtTick
+      ?? person.health?.startedAtTime ?? person.health?.startedAtTick ?? null;
+    const recoverAtTime = meta.recoverAtTime ?? meta.recoverAtTick
+      ?? person.health?.recoverAtTime ?? person.health?.recoverAtTick ?? null;
+    const incidentAtTime = meta.incidentAtTime ?? meta.incidentAtTick
+      ?? person.health?.incidentAtTime ?? person.health?.incidentAtTick ?? null;
     person.health = {
       ...(person.health ?? {}),
       state: nextState,
       illness: meta.illness ?? person.health?.illness ?? null,
       severity: meta.severity ?? person.health?.severity ?? 0,
-      startedAtTick: meta.startedAtTick ?? person.health?.startedAtTick ?? null,
-      recoverAtTick: meta.recoverAtTick ?? person.health?.recoverAtTick ?? null,
-      incidentAtTick: meta.incidentAtTick ?? person.health?.incidentAtTick ?? null,
+      startedAtTime,
+      recoverAtTime,
+      incidentAtTime,
+      startedAtTick: startedAtTime,
+      recoverAtTick: recoverAtTime,
+      incidentAtTick: incidentAtTime,
     };
     if (prev !== nextState) {
       const eventType = nextState === 'healthy' ? 'health:recover' : 'health:ill';
@@ -589,9 +635,9 @@ export class PopulationSystem {
   }
 
   allPeople()        { return [...this._people.values()]; }
-  householdMembers() { return this.allPeople().filter(p => p.role === 'household'); }
-  offLotPeople()     { return this.allPeople().filter(p => p.role !== 'household' && !this._active.has(p.id)); }
-  activeVisitors()   { return this.allPeople().filter(p => p.role !== 'household' && this._active.has(p.id)); }
+  householdMembers() { return this.allPeople().filter(p => p.role === 'household' && !p.dead); }
+  offLotPeople()     { return this.allPeople().filter(p => p.role !== 'household' && !p.dead && !this._active.has(p.id)); }
+  activeVisitors()   { return this.allPeople().filter(p => p.role !== 'household' && !p.dead && this._active.has(p.id)); }
   getPerson(id)      { return this._people.get(id) ?? null; }
   isHouseholdMember(id) { return this._people.get(id)?.role === 'household'; }
   isVisitor(id)      { return this._active.has(id) && this._people.get(id)?.role !== 'household'; }
@@ -607,9 +653,11 @@ export class PopulationSystem {
     if (!sim) return null;
     rec.activeSimId = sim.id;
     rec.offLotState = 'visiting';
-    rec.lastOffLotTransitionTick = this._game?.tick ?? 0;
-    rec.offLotStateUntilTick = (this._game?.tick ?? 0) + 90;
-    rec.lastSeenAt = this._game?.tick ?? 0;
+    rec.lastOffLotTransitionTime = simulationNow(this._game);
+    rec.lastOffLotTransitionTick = rec.lastOffLotTransitionTime;
+    rec.offLotStateUntilTime = deadlineAfter(this._game, 90);
+    rec.offLotStateUntilTick = rec.offLotStateUntilTime;
+    rec.lastSeenAt = simulationNow(this._game);
     this._active.add(personId);
     bus.emit('population:activated', { personId, simId: sim.id });
     return sim;
@@ -623,9 +671,11 @@ export class PopulationSystem {
     if (sim) this._game._despawnSim?.(sim);
     rec.activeSimId = null;
     rec.offLotState = 'home';
-    rec.lastOffLotTransitionTick = this._game?.tick ?? 0;
-    rec.offLotStateUntilTick = (this._game?.tick ?? 0) + 90;
-    rec.lastSeenAt = this._game?.tick ?? 0;
+    rec.lastOffLotTransitionTime = simulationNow(this._game);
+    rec.lastOffLotTransitionTick = rec.lastOffLotTransitionTime;
+    rec.offLotStateUntilTime = deadlineAfter(this._game, 90);
+    rec.offLotStateUntilTick = rec.offLotStateUntilTime;
+    rec.lastSeenAt = simulationNow(this._game);
     this._active.delete(personId);
     bus.emit('population:deactivated', { personId });
   }
@@ -638,6 +688,8 @@ export class PopulationSystem {
       // Only household activity is reconstructed automatically; active visitors
       // are reconciled to off-lot on load (see Game.restore / VisitorSystem).
       active: [...this._active].filter(id => this._people.get(id)?.role === 'household'),
+      birthTimer: this._birthTimer,
+      birthCooldown: Object.fromEntries(this._birthCooldown),
     };
   }
 
@@ -645,11 +697,23 @@ export class PopulationSystem {
     this._people.clear();
     this._active.clear();
     for (const p of data.people ?? []) this._person(p);
+    this._birthTimer = data.birthTimer ?? 0;
+    this._birthCooldown = new Map(Object.entries(data.birthCooldown ?? {}));
     this._backfillDefaultSeeds();
     // Re-activate household members that are present in the live roster.
     for (const sim of this._game?.sims ?? []) {
       const rec = this._people.get(sim.id);
-      if (rec && rec.role === 'household') { rec.activeSimId = sim.id; this._active.add(sim.id); }
+      if (rec && rec.role === 'household' && !rec.dead) {
+        rec.activeSimId = sim.id;
+        this._active.add(sim.id);
+        const outing = rec.offLotState === 'outing';
+        const away = outing || rec.offLotState === 'work';
+        sim._outing = outing;
+        sim._outingReason = outing ? rec.offLotReason : null;
+        sim._offLotReason = away ? rec.offLotReason : null;
+        sim._outingUntilTime = outing ? (rec.offLotStateUntilTime ?? rec.offLotStateUntilTick) : 0;
+        sim._outingUntilTick = sim._outingUntilTime;
+      }
     }
     // Any person flagged active-but-not-in-roster is treated as off-lot.
     for (const p of this.allPeople()) {

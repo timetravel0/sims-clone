@@ -83,7 +83,7 @@ export class UtilityAIPlanner {
 
     const ctx = this._socialContext(target);
     const ab  = dyn.snapshot(actor.id, target.id);
-    const rel = socialManager.getRelation(actor.id, target.id);
+    const rel = dyn.relationshipView(actor.id, target.id);
     const out = [];
     for (const [type, def] of Object.entries(INTERACTIONS)) {
       if (type === 'reject_flirt') continue;

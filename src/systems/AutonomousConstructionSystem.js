@@ -27,8 +27,10 @@ export class AutonomousConstructionSystem {
     this._game = game;
     this._roomsBuilt = 0;
     this._lastBuildDay = -Infinity;
-    bus.on('clock:dayChanged', () => this._consider());
+    this._off = bus.on('clock:dayChanged', () => this._consider());
   }
+
+  dispose() { this._off?.(); this._off = null; }
 
   get roomsBuilt() { return this._roomsBuilt; }
 

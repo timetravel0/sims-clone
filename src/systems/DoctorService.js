@@ -1,5 +1,6 @@
 import { bus } from '../core/EventBus.js';
 import { TREATMENTS, TREATMENT_BY_ID, pickTreatment } from '../config/treatments.js';
+import { deadlineAfter, simulationNow } from '../core/SimulationTime.js';
 
 export { TREATMENTS };
 
@@ -26,7 +27,7 @@ const RESERVE_MEALS_PER_MEMBER = 6; // ~3 meals/day × 2 days kept clear of auto
 export class DoctorService {
   constructor(game) {
     this._game = game;
-    this._pending = new Map(); // personId → { treatmentId, dueTick, auto }
+    this._pending = new Map(); // personId → { treatmentId, dueTime, auto }
     this._off = bus.on('health:stateChanged', e => this._onState(e));
   }
 
@@ -60,7 +61,8 @@ export class DoctorService {
     if (funds < treatment.cost) return null;
     if (auto && funds - treatment.cost < reserve) return null; // would breach food reserve
 
-    this._pending.set(personId, { treatmentId: treatment.id, dueTick: (this._game.tick ?? 0) + ARRIVAL_TICKS, auto });
+    const dueTime = deadlineAfter(this._game, ARRIVAL_TICKS);
+    this._pending.set(personId, { treatmentId: treatment.id, dueTime, dueTick: dueTime, auto });
     bus.emit('health:treatmentBooked', { personId, personName: person.name, treatmentId: treatment.id, cost: treatment.cost, auto });
     bus.emit('story:entry', {
       simId: personId,
@@ -84,9 +86,21 @@ export class DoctorService {
   }
 
   update() {
-    const tick = this._game.tick ?? 0;
+    const now = simulationNow(this._game);
     for (const [personId, p] of [...this._pending]) {
-      if (tick >= p.dueTick) this._resolve(personId);
+      if (now >= (p.dueTime ?? p.dueTick ?? 0)) this._resolve(personId);
+    }
+  }
+
+  serialise() {
+    return { pending: Object.fromEntries(this._pending) };
+  }
+
+  restore(data = {}) {
+    this._pending.clear();
+    for (const [personId, pending] of Object.entries(data.pending ?? {})) {
+      const dueTime = pending.dueTime ?? pending.dueTick ?? simulationNow(this._game);
+      this._pending.set(personId, { ...pending, dueTime, dueTick: dueTime });
     }
   }
 

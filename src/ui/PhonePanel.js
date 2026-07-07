@@ -1,5 +1,7 @@
 import { bus }           from '../core/EventBus.js';
 import { socialManager } from '../systems/SocialManager.js';
+import cfg from '../config/gameConfig.js';
+import { deadlineAfter } from '../core/SimulationTime.js';
 
 /**
  * PhonePanel — appears when a Sim uses the phone object.
@@ -109,7 +111,7 @@ export class PhonePanel {
         break;
       }
       case 'invite_tomorrow': {
-        const targetTick = (game.tick ?? 0) + 1440; // ~1 game-day
+        const targetTick = deadlineAfter(game, cfg.time?.dayDurationSec ?? 86400);
         game.visitorSystem?.scheduleInvitation?.(targetId, callerSim.id, targetTick, 'invited_call');
         bus.emit('story:entry', { text: `${callerSim.name} ha invitato ${targetName} per domani.`, cat: 'social' });
         break;

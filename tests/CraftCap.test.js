@@ -63,4 +63,15 @@ describe('crafted-object count cap', () => {
     sys._maybeCraft({ sim: { id: 's', name: 'Bob', gx: 5, gz: 5 }, objectType: 'workbench' });
     expect(created).toBe(0); // broke → no craft
   });
+
+  it('does not register a blueprint when no placement exists', () => {
+    vi.spyOn(skillSystem, 'getLevel').mockReturnValue(8);
+    vi.spyOn(Math, 'random').mockReturnValue(0);
+    let created = 0;
+    const game = makeGame(1, () => created++);
+    const sys = new AutonomousShoppingSystem(game, { craftCd: 0 });
+    sys._findPlacementFor = () => null;
+    sys._maybeCraft({ sim: { id: 's', name: 'Bob', gx: 5, gz: 5 }, objectType: 'workbench' });
+    expect(created).toBe(0);
+  });
 });

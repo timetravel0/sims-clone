@@ -18,7 +18,7 @@ import { bus } from '../core/EventBus.js';
 export class SaveSlotPanel {
   /**
    * @param {SaveLoad} saveLoad
-   * @param {GameClock} gameClock
+   * @param {{ day?: number, hour?: number }} gameClock
    */
   constructor(saveLoad, gameClock) {
     this._sl    = saveLoad;

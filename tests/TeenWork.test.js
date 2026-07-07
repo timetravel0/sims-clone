@@ -32,4 +32,28 @@ describe('teen work gate', () => {
     const { cs } = sys('teen');
     expect(cs.assign('s', 'unemployed')).toBe(true);
   });
+
+  it('assigning the current career is idempotent', () => {
+    const { cs } = sys('youngAdult');
+    cs.assign('s', 'chef');
+    const state = cs._data.get('s');
+    state.level = 4;
+    state.performance = 82;
+    expect(cs.assign('s', 'chef')).toBe(true);
+    expect(cs.getInfo('s').level).toBe(4);
+    expect(cs.getInfo('s').performance).toBe(82);
+  });
+
+  it('quitting clears every off-lot work flag', () => {
+    const { cs, sim } = sys('youngAdult');
+    cs.assign('s', 'chef');
+    const state = cs._data.get('s');
+    state.atWork = true;
+    state._shiftStarted = true;
+    sim._atWork = true;
+    sim._offLotReason = 'work';
+    cs.quit('s');
+    expect(state._shiftStarted).toBe(false);
+    expect(sim._offLotReason).toBeNull();
+  });
 });

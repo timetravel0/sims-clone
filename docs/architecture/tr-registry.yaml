@@ -1,0 +1,198 @@
+# Technical Requirement ID Registry
+#
+# PURPOSE: Persistent, stable IDs for every technical requirement.
+# Prevents TR-ID renumbering across /architecture-review runs, which would
+# break story references.
+#
+# RULES:
+#   - IDs are PERMANENT. Never renumber, never delete (use status: deprecated).
+#   - Add new entries only at the END of each system's list.
+#   - When a requirement is reworded (same intent): update `requirement`
+#     text and add a `revised` date. The ID stays the same.
+#   - When a requirement is removed: set status: deprecated.
+#   - When a requirement is split or replaced: set status: superseded-by with
+#     the new TR-ID(s).
+#
+# WRITTEN BY: /architecture-review (appends new entries, never overwrites)
+# READ BY:    /create-stories, /story-done, /story-readiness
+#
+# ID FORMAT: TR-[system-slug]-[NNN]
+#
+# STATUS VALUES: active | deprecated | superseded-by: TR-[system]-NNN
+#
+# BASELINE: docs/FUNCTIONAL.md + docs/TECHNICAL.md (retroactive, shipped v1.0.0).
+# No design/gdd/ exists; these two docs are the requirement source of record.
+# Gameplay/balance values (need decay rates, meal cost, thresholds) are NOT
+# separate TRs — they are governed by TR-config-001 (data-driven config).
+
+version: 4
+last_updated: 2026-06-29
+
+requirements:
+  # --- Rendering / view layer (ADR-0001) ---
+  - id: TR-render-001
+    system: render
+    gdd: docs/FUNCTIONAL.md
+    requirement: "Isometric 3D simulation rendered in the browser with no install step"
+    adr: ADR-0001
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-render-002
+    system: render
+    gdd: docs/TECHNICAL.md
+    requirement: "Three.js is view-only; meshes are write-only projections of sim state, no gameplay logic reads/writes the scene graph"
+    adr: ADR-0001
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-render-003
+    system: render
+    gdd: docs/FUNCTIONAL.md
+    requirement: "Interactive orthographic camera (scroll zoom 5-30, Q/E 90-degree rotation) with correct ground raycasting and Sim selection after rotation"
+    adr: ADR-0001
+    coverage: partial
+    created: 2026-06-25
+    status: active
+
+  # --- Headless parity / simulation loop ---
+  - id: TR-headless-001
+    system: headless
+    gdd: docs/TECHNICAL.md
+    requirement: "Every system runs under HeadlessRuntime with no renderer, DOM, or GPU, for unit/batch testing"
+    adr: ADR-0001
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-headless-002
+    system: headless
+    gdd: docs/TECHNICAL.md
+    requirement: "Fixed 20 Hz browser loop and 20 x 0.05s headless sub-stepping delegate the same ordered system pipeline to SimulationScheduler"
+    adr: ADR-0004
+    coverage: covered
+    revised: 2026-06-29
+    created: 2026-06-25
+    status: active
+  - id: TR-headless-003
+    system: headless
+    gdd: docs/TECHNICAL.md
+    requirement: "Per-run isolation in batch runs despite persistent module singletons; budgetSystem.reset() per run, documented singleton-state caveats"
+    adr: ADR-0004
+    coverage: covered
+    created: 2026-06-25
+    status: active
+
+  # --- Persistence (ADR-0002) ---
+  - id: TR-persist-001
+    system: persist
+    gdd: docs/TECHNICAL.md
+    requirement: "Versioned full world state, including persistent simulation time and deferred actions, survives reload; v2 saves migrate to v3"
+    adr: ADR-0002
+    coverage: covered
+    revised: 2026-06-29
+    created: 2026-06-25
+    status: active
+  - id: TR-persist-002
+    system: persist
+    gdd: docs/TECHNICAL.md
+    requirement: "Backend-agnostic save/load over a layered adapter fallback (Node companion file -> OPFS/File System Access -> in-memory -> LocalStorage)"
+    adr: ADR-0002
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-persist-003
+    system: persist
+    gdd: docs/TECHNICAL.md
+    requirement: "Bounded analytics/event-log persistence: SKIP_PERSIST high-churn events, id-based pruning caps, throttled flush, connect-time VACUUM"
+    adr: ADR-0002
+    coverage: partial
+    created: 2026-06-25
+    status: active
+
+  # --- Cross-system communication (ADR-0003) ---
+  - id: TR-bus-001
+    system: bus
+    gdd: docs/TECHNICAL.md
+    requirement: "All cross-system communication via namespaced pub/sub EventBus (domain:event); no system holds a direct reference to another purely to notify it"
+    adr: ADR-0003
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-bus-002
+    system: bus
+    gdd: docs/architecture/adr-0003-eventbus-communication.md
+    requirement: "Two listener tiers: transient (on, cleared by clear()) and persistent (onPersistent, survives clears across save/load)"
+    adr: ADR-0003
+    coverage: covered
+    created: 2026-06-25
+    status: active
+
+  # --- Configuration ---
+  - id: TR-config-001
+    system: config
+    gdd: docs/TECHNICAL.md
+    requirement: "All tunable numeric parameters externalized in config/gameConfig.json as single source of truth, read live; loaded via import-with-type-json (Node >=22 / Vite 5)"
+    adr: ADR-0005
+    coverage: covered
+    note: "ADR-0005 documents a known implementation gap — some inline consts not yet migrated to JSON"
+    created: 2026-06-25
+    status: active
+
+  # --- AI architecture ---
+  - id: TR-ai-001
+    system: ai
+    gdd: docs/FUNCTIONAL.md
+    requirement: "Sim decision pipeline: critical-need preemption -> housemate bonding -> UtilityAIPlanner -> NeedDrivenPlanner -> Social fallback -> Idle"
+    adr: ADR-0008
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-ai-002
+    system: ai
+    gdd: docs/TECHNICAL.md
+    requirement: "GameContext singleton provides typed accessors used by all AI modules instead of window._game; set by Game.js and HeadlessRuntime.js"
+    adr: ADR-0008
+    coverage: covered
+    created: 2026-06-25
+    status: active
+
+  # --- Population / entity identity ---
+  - id: TR-pop-001
+    system: population
+    gdd: docs/TECHNICAL.md
+    requirement: "Persistent person record vs transient rendered Sim; deactivatePerson keeps record/relationships/memories keyed by stable persistent id"
+    adr: ADR-0007
+    coverage: covered
+    created: 2026-06-25
+    status: active
+  - id: TR-pop-002
+    system: population
+    gdd: docs/TECHNICAL.md
+    requirement: "Sim brain rebuilt when a persistent id is adopted after construction, so per-Sim systems bind to the correct id not a temporary sim_* id"
+    adr: ADR-0007
+    coverage: covered
+    created: 2026-06-25
+    status: active
+
+  # --- Determinism ---
+  - id: TR-det-001
+    system: determinism
+    gdd: docs/FUNCTIONAL.md
+    requirement: "Seeded RNG (Mulberry32 via ?seed= URL monkey-patch; headless uses same) yields reproducible action sequences for deterministic tests/experiments"
+    adr: ADR-0006
+    coverage: covered
+    revised: 2026-06-26
+    note: "mulberry32 exported from Rng.js; HeadlessRuntime constructor applies seed before any system is instantiated"
+    created: 2026-06-25
+    status: active
+
+  # --- Social model authority ---
+  - id: TR-social-001
+    system: social
+    gdd: docs/TECHNICAL.md
+    requirement: "SocialDynamics relationshipView is canonical for gameplay affinity/familiarity, RelationshipGraph owns typed edges, and SocialManager is a temporary old-save/fallback adapter"
+    adr: ADR-0009
+    coverage: covered
+    revised: 2026-06-29
+    created: 2026-06-25
+    status: active

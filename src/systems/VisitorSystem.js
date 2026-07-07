@@ -8,6 +8,7 @@ import {
   LeaveHouseAction,
   ReturnHomeAction,
 } from '../ai/VisitorActions.js';
+import { deadlineAfter, simulationNow } from '../core/SimulationTime.js';
 
 const VISIT_REASONS = new Set([
   'spontaneous_neighbor',
@@ -32,9 +33,14 @@ export class VisitorSystem {
     this._lastDoorbell = null;
     this._scheduleTimer = 35;
 
-    bus.on('offlot:visitIntent', payload => {
+    this._off = bus.on('offlot:visitIntent', payload => {
       this.scheduleVisit(payload.personId, payload.hostId, payload.reason ?? 'spontaneous_neighbor');
     });
+  }
+
+  dispose() {
+    this._off?.();
+    this._off = null;
   }
 
   activeVisits() {
@@ -68,7 +74,7 @@ export class VisitorSystem {
       invited: false,
       outcome: null,
       socialSummary: { interactions: 0, positives: 0, negatives: 0 },
-      _phaseStarted: this._game.tick,
+      _phaseStarted: simulationNow(this._game),
       _decisionAt: null,
       _visitorSimId: null,
       _relationshipBefore: this._affinity(host.id, personId),
@@ -80,17 +86,18 @@ export class VisitorSystem {
 
   /** Schedule a pre-accepted visit that fires at a specific future tick. */
   scheduleInvitation(toId, fromId, targetTick, reason = 'invited_call') {
-    this._pendingInvitations.push({ toId, fromId, targetTick, reason });
-    bus.emit('visitor:invitationScheduled', { toId, fromId, targetTick, reason });
+    const targetTime = targetTick;
+    this._pendingInvitations.push({ toId, fromId, targetTime, targetTick: targetTime, reason });
+    bus.emit('visitor:invitationScheduled', { toId, fromId, targetTime, targetTick: targetTime, reason });
   }
 
   update(dt) {
     this._nightCurfew();
 
     // Fire pending invitations whose target tick has arrived.
-    const now = this._game.tick;
+    const now = simulationNow(this._game);
     this._pendingInvitations = this._pendingInvitations.filter(inv => {
-      if (now < inv.targetTick) return true;
+      if (now < (inv.targetTime ?? inv.targetTick ?? 0)) return true;
       const visit = this.scheduleVisit(inv.toId, inv.fromId, inv.reason, { force: true });
       if (visit) visit.preAccepted = true;
       return false;
@@ -159,6 +166,7 @@ export class VisitorSystem {
       visits: [...this._visits.values()].map(v => this._plain(v)),
       history: this._history.slice(-200).map(v => this._plain(v)),
       lastDoorbell: this._lastDoorbell,
+      pendingInvitations: this._pendingInvitations.map(inv => ({ ...inv })),
     };
   }
 
@@ -166,6 +174,10 @@ export class VisitorSystem {
     this._visits.clear();
     this._history = Array.isArray(data.history) ? data.history.slice(-200) : [];
     this._lastDoorbell = data.lastDoorbell ?? null;
+    this._pendingInvitations = (data.pendingInvitations ?? []).map(inv => {
+      const targetTime = inv.targetTime ?? inv.targetTick ?? simulationNow(this._game);
+      return { ...inv, targetTime, targetTick: targetTime };
+    });
     for (const v of data.visits ?? []) {
       if (['arriving', 'ringing_doorbell', 'waiting_response', 'invited_in', 'visiting', 'leaving'].includes(v.state)) {
         v.state = 'returned_home';
@@ -181,7 +193,7 @@ export class VisitorSystem {
     if (!person || !host) { this._endVisit(visit, 'no_host'); return; }
     if (!['leaving', 'rejected', 'no_answer', 'returned_home'].includes(visit.state) &&
         visit.arrivalTick &&
-        this._game.tick - visit.arrivalTick > HARD_TIMEOUT_TICKS) {
+        simulationNow(this._game) - visit.arrivalTick > HARD_TIMEOUT_TICKS) {
       this._forceReturn(visit, 'timeout');
       return;
     }
@@ -196,7 +208,7 @@ export class VisitorSystem {
 
     if (visit.state === 'arriving' && this._idle(visitor)) {
       visit.state = 'ringing_doorbell';
-      visit._phaseStarted = this._game.tick;
+      visit._phaseStarted = simulationNow(this._game);
       this._lastDoorbell = this._plain(visit);
       visitor.brain?.override?.([
         new RingDoorbellAction(visitor, this._plain(visit)),
@@ -210,26 +222,26 @@ export class VisitorSystem {
       if (visit.preAccepted) {
         // Pre-accepted — skip doorbell, go straight to invited_in
         visit.state = 'invited_in';
-        visit._phaseStarted = this._game.tick;
+        visit._phaseStarted = simulationNow(this._game);
         this._emit('visitor:invited', visit);
         return;
       }
       visit.state = 'waiting_response';
-      visit._phaseStarted = this._game.tick;
-      visit._decisionAt = this._game.tick + 2 + Math.floor(Math.random() * 5);
+      visit._phaseStarted = simulationNow(this._game);
+      visit._decisionAt = deadlineAfter(this._game, 2 + Math.floor(Math.random() * 5));
       this._emit('visitor:waiting', visit);
       return;
     }
 
     if (visit.state === 'waiting_response') {
-      if (this._game.tick >= visit._decisionAt) this._doorDecision(visit, visitor);
+      if (simulationNow(this._game) >= visit._decisionAt) this._doorDecision(visit, visitor);
       return;
     }
 
     if (visit.state === 'invited_in' && this._idle(visitor)) {
       visit.state = 'visiting';
-      visit.enteredTick = this._game.tick;
-      visit.leaveByTick = this._game.tick + 120 + Math.floor(Math.random() * 120);
+      visit.enteredTick = simulationNow(this._game);
+      visit.leaveByTick = deadlineAfter(this._game, 120 + Math.floor(Math.random() * 120));
       visitor._visitorMode = { hostId: host.id, reason: visit.reason };
       visitor.brain?.override?.([new VisitSocializeAction(visitor, host, this._game.world, this._socialTypeFor(visit))]);
       this._emit('visitor:entered', visit);
@@ -255,8 +267,8 @@ export class VisitorSystem {
     const sim = this._game.population.activatePerson(visit.personId, entry);
     if (!sim) { this._endVisit(visit, 'activation_failed'); return; }
     visit.state = 'arriving';
-    visit.arrivalTick = this._game.tick;
-    visit._phaseStarted = this._game.tick;
+    visit.arrivalTick = simulationNow(this._game);
+    visit._phaseStarted = simulationNow(this._game);
     visit._visitorSimId = sim.id;
     sim._isVisitor = true;
     sim._visitorMode = { hostId: visit.hostId, reason: visit.reason };
@@ -314,7 +326,7 @@ export class VisitorSystem {
   }
 
   _returnHome(visit, visitor) {
-    visit.actualLeftTick = this._game.tick;
+    visit.actualLeftTick = simulationNow(this._game);
     visit.state = 'returned_home';
     visitor._visitorMode = null;
     this._emit('visitor:left', visit);
@@ -329,7 +341,7 @@ export class VisitorSystem {
     const visitor = this._visitorSim(visit);
     if (visitor) visitor._visitorMode = null;
     visit.outcome = outcome;
-    visit.actualLeftTick = this._game.tick;
+    visit.actualLeftTick = simulationNow(this._game);
     visit.state = 'returned_home';
     this._emit('visitor:visitEnded', visit);
     this._game.population?.deactivatePerson?.(visit.personId);
@@ -348,7 +360,7 @@ export class VisitorSystem {
   }
 
   _shouldLeave(visit, visitor, host) {
-    if (this._game.tick >= visit.leaveByTick) return true;
+    if (simulationNow(this._game) >= visit.leaveByTick) return true;
     const aff = this._game.socialDynamics?.affinity?.(visitor.id, host.id) ?? 0;
     if (aff < -35) return true;
     if ((visitor.needs?.get?.('energy') ?? 100) < 12) return true;

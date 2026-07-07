@@ -21,23 +21,35 @@
  *   saveSnapshot(runId, state)    → store a state snapshot, returns snapshotId
  *   loadSnapshot(runId, id)       → the snapshot, or null
  *
- * The LocalStorageAdapter implements these synchronously (values are returned
- * directly, which is still `await`-compatible) so the existing synchronous
- * boot/UI call sites keep working. A future async adapter (SQLite) would
- * require those call sites to await — documented in docs/TECHNICAL.md.
+ * The LocalStorageAdapter implements these synchronously. Direct values are
+ * still `await`-compatible, while SaveLoad also supports asynchronous adapters
+ * such as the SQL.js backend through the same contract.
  */
 export class PersistenceAdapter {
-  async saveSlot(_slot, _data)        { throw new Error('PersistenceAdapter.saveSlot not implemented'); }
-  async readSlot(_slot)               { throw new Error('PersistenceAdapter.readSlot not implemented'); }
-  async hasSlot(_slot)                { throw new Error('PersistenceAdapter.hasSlot not implemented'); }
-  async deleteSlot(_slot)             { throw new Error('PersistenceAdapter.deleteSlot not implemented'); }
-  async listSlots()                   { throw new Error('PersistenceAdapter.listSlots not implemented'); }
-  async appendEvent(_runId, _event)   { throw new Error('PersistenceAdapter.appendEvent not implemented'); }
-  async queryEvents(_runId, _filters = {}) { throw new Error('PersistenceAdapter.queryEvents not implemented'); }
-  async listRunIds()                   { throw new Error('PersistenceAdapter.listRunIds not implemented'); }
-  async compareRuns(_runIds = [])      { throw new Error('PersistenceAdapter.compareRuns not implemented'); }
-  async saveRelationshipSnapshot(_runId, _tick, _rows = []) { throw new Error('PersistenceAdapter.saveRelationshipSnapshot not implemented'); }
-  async queryRelationshipSnapshots(_runId, _filters = {}) { throw new Error('PersistenceAdapter.queryRelationshipSnapshots not implemented'); }
-  async saveSnapshot(_runId, _state)  { throw new Error('PersistenceAdapter.saveSnapshot not implemented'); }
-  async loadSnapshot(_runId, _id)     { throw new Error('PersistenceAdapter.loadSnapshot not implemented'); }
+  /** @returns {any} */
+  saveSlot(_slot, _data)        { throw new Error('PersistenceAdapter.saveSlot not implemented'); }
+  /** @returns {any} */
+  readSlot(_slot)               { throw new Error('PersistenceAdapter.readSlot not implemented'); }
+  /** @returns {any} */
+  hasSlot(_slot)                { throw new Error('PersistenceAdapter.hasSlot not implemented'); }
+  /** @returns {any} */
+  deleteSlot(_slot)             { throw new Error('PersistenceAdapter.deleteSlot not implemented'); }
+  /** @returns {any} */
+  listSlots()                   { throw new Error('PersistenceAdapter.listSlots not implemented'); }
+  /** @returns {any} */
+  appendEvent(_runId, _event)   { throw new Error('PersistenceAdapter.appendEvent not implemented'); }
+  /** @returns {any} */
+  queryEvents(_runId, _filters = {}) { throw new Error('PersistenceAdapter.queryEvents not implemented'); }
+  /** @returns {any} */
+  listRunIds()                   { throw new Error('PersistenceAdapter.listRunIds not implemented'); }
+  /** @returns {any} */
+  compareRuns(_runIds = [])      { throw new Error('PersistenceAdapter.compareRuns not implemented'); }
+  /** @returns {any} */
+  saveRelationshipSnapshot(_runId, _tick, _rows = []) { throw new Error('PersistenceAdapter.saveRelationshipSnapshot not implemented'); }
+  /** @returns {any} */
+  queryRelationshipSnapshots(_runId, _filters = {}) { throw new Error('PersistenceAdapter.queryRelationshipSnapshots not implemented'); }
+  /** @returns {any} */
+  saveSnapshot(_runId, _state)  { throw new Error('PersistenceAdapter.saveSnapshot not implemented'); }
+  /** @returns {any} */
+  loadSnapshot(_runId, _id)     { throw new Error('PersistenceAdapter.loadSnapshot not implemented'); }
 }

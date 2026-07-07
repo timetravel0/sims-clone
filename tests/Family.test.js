@@ -102,6 +102,40 @@ describe('birth constraints (M9)', () => {
     pop.getPerson(a).health.state = 'ill';
     expect(pop._birthBlockedReason(a, b)).toBe('poor_health');
   });
+
+  it('applies household constraints to direct child creation', () => {
+    pop._game.budgetSystem.funds = FAMILY_RULES.birthFundsThreshold - 1;
+    expect(pop.createChild(a, b, { name: 'Blocked' })).toBeNull();
+  });
+
+  it('keeps a child unembodied when spawning fails so it can retry', () => {
+    const child = pop.createChild(a, b, { name: 'Retry Kid' });
+    pop._game._spawnSim = () => null;
+    child.ageSeconds = 99999;
+    pop._embodyChild(child);
+    expect(child.embodied).toBe(false);
+  });
+
+  it('persists birth timers and cooldowns', () => {
+    pop._birthTimer = 23;
+    pop._birthCooldown.set([a, b].sort().join(':'), 456);
+    const snap = pop.serialise();
+    const restored = new PopulationSystem(makeGame(), []);
+    restored.restore(snap);
+    expect(restored._birthTimer).toBe(23);
+    expect(restored._birthCooldown.get([a, b].sort().join(':'))).toBe(456);
+  });
+});
+
+describe('living household membership', () => {
+  it('keeps dead people for genealogy but excludes them from living capacity', () => {
+    const pop = new PopulationSystem(makeGame(), []);
+    const [id] = seedHousehold(pop, 1);
+    expect(pop.markDead(id, { cause: 'test' })).toBe(true);
+    expect(pop.getPerson(id)?.dead).toBe(true);
+    expect(pop.householdMembers()).toHaveLength(0);
+    expect(pop.allPeople().length).toBeGreaterThan(0);
+  });
 });
 
 describe('family tree persistence (M9)', () => {

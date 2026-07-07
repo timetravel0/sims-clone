@@ -22,13 +22,19 @@ export class RelationshipGraph {
   }
 
   _register() {
-    bus.on('social:interaction', event => this.applySocial(event));
-    bus.on('relationship:romance', ({ idA, idB, amount = 8 }) => {
+    this._unsubscribers = [];
+    this._unsubscribers.push(bus.on('social:interaction', event => this.applySocial(event)));
+    this._unsubscribers.push(bus.on('relationship:romance', ({ idA, idB, amount = 8 }) => {
       this.adjust(idA, idB, 'romance', amount);
-    });
-    bus.on('relationship:rivalry', ({ idA, idB, amount = 8 }) => {
+    }));
+    this._unsubscribers.push(bus.on('relationship:rivalry', ({ idA, idB, amount = 8 }) => {
       this.adjust(idA, idB, 'rivalry', amount);
-    });
+    }));
+  }
+
+  dispose() {
+    for (const off of this._unsubscribers ?? []) off?.();
+    this._unsubscribers = [];
   }
 
   _key(from, to, type) { return `${from}->${to}:${type}`; }
