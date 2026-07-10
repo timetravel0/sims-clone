@@ -113,7 +113,10 @@ export class WallManager {
     let geo, mat, mesh;
     if (type === 'wall') {
       geo  = new THREE.BoxGeometry(1.0, WALL_H, WALL_T);
-      mat  = new THREE.MeshLambertMaterial({ color });
+      mat  = new THREE.MeshLambertMaterial({
+        color, transparent: true, opacity: 0.44, depthWrite: false,
+        side: THREE.DoubleSide,
+      });
       mesh = new THREE.Mesh(geo, mat);
     } else {
       // Door: lower panel + two side jambs + lintel
@@ -138,8 +141,9 @@ export class WallManager {
 
     mesh.position.set(mx, WALL_H / 2, mz);
     mesh.rotation.y = rotY;
-    mesh.castShadow    = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow    = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder   = type === 'wall' ? 5 : 4;
     return mesh;
   }
 

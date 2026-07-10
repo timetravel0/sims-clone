@@ -14,6 +14,7 @@ export class UIManager {
   constructor(sims, selectedSim, _bus, camera, renderer) {
     this._sims      = sims;
     this._panel     = new NeedsPanel(selectedSim.name);
+    this._panel.setIdentity(selectedSim.gender, selectedSim.lifeStage);
     this._selector  = new SimSelector(sims);
     this._clock     = new ClockDisplay();
     this._build     = new BuildPanel();
@@ -32,8 +33,13 @@ export class UIManager {
     // ── Bus listeners ─────────────────────────────────────────────────────
     bus.on('sim:selected', ({ sim }) => {
       this._panel.setSimName(sim.name);
+      this._panel.setIdentity(sim.gender, window._game?.ageSystem?.getStage?.(sim) ?? sim.lifeStage);
       this._panel.setTraits(sim.personality?.describe?.() || '');
       this._moodRing.setSelected(sim.id);
+    });
+    bus.on('sim:selectionCleared', () => {
+      this._panel.setUnavailable('No Sim at home');
+      this._moodRing.setSelected(null);
     });
 
     bus.on('simNeeds:update', ({ simId, values }) => {
@@ -41,6 +47,9 @@ export class UIManager {
     });
 
     bus.on('daynight:update', ({ hour }) => this._clock.update(hour));
+    bus.on('lifecycle:stageChanged', ({ sim, newStage }) => {
+      if (window._game?.selectedSim?.id === sim.id) this._panel.setIdentity(sim.gender, newStage);
+    });
 
     // When a new Sim is spawned at runtime, register it with emotional UI
     bus.on('sim:spawned', ({ sim }) => {

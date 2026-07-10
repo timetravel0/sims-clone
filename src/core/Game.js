@@ -10,6 +10,7 @@ import { RoomDetector }        from '../world/RoomDetector.js';
 import { budgetSystem }        from '../systems/BudgetSystem.js';
 import { RoomOverlay }         from '../ui/RoomOverlay.js';
 import { DayNightCycle }       from '../world/DayNightCycle.js';
+import { Exterior }            from '../world/Exterior.js';
 import { GameLoop }            from './GameLoop.js';
 import { bus }                 from './EventBus.js';
 import { memorySystem }        from '../systems/MemorySystem.js';
@@ -63,8 +64,17 @@ import { SimulationScheduler } from './SimulationScheduler.js';
 function creatorDefToSimDef(def) {
   const traits = {};
   for (const t of def.traits ?? []) Object.assign(traits, TRAIT_AXIS[t] ?? {});
-  const color = def.skintone ? parseInt(def.skintone.slice(1), 16) : 0x4fc3f7;
-  return { name: def.name || 'Sim', color, traits, gender: def.gender ?? null };
+  const palette = [0x3f8fc4, 0xc75b7a, 0x4f9d75, 0x8b6cc1, 0xd1873c, 0x5876a8];
+  const hash = [...String(def.name || 'Sim')].reduce((n, c) => ((n * 31) + c.charCodeAt(0)) >>> 0, 0);
+  const color = palette[hash % palette.length];
+  return {
+    name: def.name || 'Sim', color, traits, gender: def.gender ?? null,
+    appearance: {
+      skinTone: def.skintone ? parseInt(def.skintone.slice(1), 16) : 0xf1c27d,
+      hairColor: def.hairColor ? parseInt(def.hairColor.slice(1), 16) : 0x3a2418,
+      lifeStage: def.age ?? 'youngAdult',
+    },
+  };
 }
 
 export class Game {
@@ -233,6 +243,7 @@ export class Game {
     const state = saveData.state ?? {};
     const defs = (state.sims ?? []).map(s => ({
       id: s.id, name: s.name, color: s.color, traits: s.personality ?? {},
+      gender: s.gender ?? null, appearance: s.appearance ?? {},
     }));
     this._init(defs.length ? defs : SIM_DEFS);
     this.restore(state);
@@ -252,23 +263,31 @@ export class Game {
     this._renderer.setPixelRatio(window.devicePixelRatio);
     this._renderer.setSize(window.innerWidth, window.innerHeight);
     this._renderer.shadowMap.enabled = true;
+    this._renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this._renderer.toneMappingExposure = 1.2;
     this._container.appendChild(this._renderer.domElement);
 
     // ── Scene & lights ────────────────────────────────────────────────────
     this._scene = new THREE.Scene();
     this._scene.background = new THREE.Color(0x1a1814);
     this._scene.fog = new THREE.Fog(0x1a1814, 60, 120);
-    const ambient = new THREE.AmbientLight(0xffffff, 0.4);
-    const dir     = new THREE.DirectionalLight(0xffd580, 1.0);
+    // Sky/ground bounce so shadowed faces aren't flat black.
+    const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x5d4a36, 0.45);
+    // Weather-tinted fill light. DayNightCycle's sun is the (single) shadow
+    // caster — a second shadow-casting directional doubled the shadow pass
+    // for no visible gain.
+    const dir = new THREE.DirectionalLight(0xffd580, 0.55);
     dir.position.set(10, 20, 10);
-    dir.castShadow = true;
-    dir.shadow.mapSize.set(2048, 2048);
-    this._scene.add(ambient, dir);
+    this._scene.add(hemi, dir);
     // Keep ref to directional light for weather modulation
     this._dirLight = dir;
 
     // ── World ─────────────────────────────────────────────────────────────
     this.world = new World(this._scene);
+    // Decorative surroundings (garden/street/cars) — browser-only view layer.
+    this._exterior = new Exterior(this._scene, this.world);
+    this._extClock = new THREE.Clock();
 
     // ── Camera ────────────────────────────────────────────────────────────
     this._camera = new IsometricCamera(window.innerWidth / window.innerHeight);
@@ -278,7 +297,7 @@ export class Game {
 
     // ── Sims ──────────────────────────────────────────────────────────────
     for (const def of simDefs) {
-      const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null);
+      const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
       const pos = this.world.randomAvailableCell(sim);
       if (pos) sim.setPosition(pos.x, pos.z);
       this.sims.push(sim);
@@ -310,6 +329,7 @@ export class Game {
     this._contextMenu    = new ContextMenu(this, this._renderer);
     this.ageSystem       = new AgeSystem(this.sims);
     this.careerSystem    = new CareerSystem(this.sims, this.clock, this);
+    this._listen('career:atWork', ({ sim }) => this._handleSimAtWork(sim));
     this.scheduleSystem  = new ScheduleSystem(this.sims, this.clock);
     // Give each Sim a starting career so the career world is alive from launch
     // (overwritten by save data on load). Config lives in src/config.
@@ -363,7 +383,8 @@ export class Game {
     this._emoteRenderer = new EmoteRenderer(this._scene, this.sims);
     this._simulationScheduler = new SimulationScheduler(this);
 
-    bus.emit('sim:selected', { sim: this.selectedSim });
+    if (this.selectedSim?._atWork) this._handleSimAtWork(this.selectedSim);
+    else if (this.selectedSim) this._selectSim(this.selectedSim);
 
     // ── Input ─────────────────────────────────────────────────────────────
     this._setupInput();
@@ -382,11 +403,52 @@ export class Game {
       this._camera.onResize(window.innerWidth / window.innerHeight);
     });
 
-    // ── Camera zoom (mouse wheel) + rotation (Q/E) ────────────────────────
-    this._renderer.domElement.addEventListener('wheel', e => {
+    // ── Camera zoom + orbit ───────────────────────────────────────────────
+    const cameraCanvas = this._renderer.domElement;
+    cameraCanvas.addEventListener('wheel', e => {
       e.preventDefault();
       this._camera.onWheel(e.deltaY);
     }, { passive: false });
+
+    // Middle-drag is conflict-free with gameplay. Alt/Option + left-drag is
+    // the trackpad-friendly equivalent; capture-phase click suppression keeps
+    // the completed orbit from also moving a Sim or placing build objects.
+    const orbit = { active: false, lastX: 0, distance: 0, suppressClick: false };
+    cameraCanvas.addEventListener('pointerdown', e => {
+      if (e.button !== 1 && !(e.button === 0 && e.altKey)) return;
+      e.preventDefault();
+      orbit.active = true;
+      orbit.lastX = e.clientX;
+      orbit.distance = 0;
+      cameraCanvas.setPointerCapture?.(e.pointerId);
+      cameraCanvas.classList.add('camera-rotating');
+    });
+    cameraCanvas.addEventListener('pointermove', e => {
+      if (!orbit.active) return;
+      const dx = e.clientX - orbit.lastX;
+      orbit.lastX = e.clientX;
+      orbit.distance += Math.abs(dx);
+      this._camera.rotateBy(dx * 0.012);
+    });
+    const endOrbit = e => {
+      if (!orbit.active) return;
+      orbit.active = false;
+      orbit.suppressClick = orbit.distance > 3;
+      cameraCanvas.releasePointerCapture?.(e.pointerId);
+      cameraCanvas.classList.remove('camera-rotating');
+    };
+    cameraCanvas.addEventListener('pointerup', endOrbit);
+    cameraCanvas.addEventListener('pointercancel', endOrbit);
+    cameraCanvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
+    cameraCanvas.addEventListener('click', e => {
+      if (!orbit.suppressClick) return;
+      orbit.suppressClick = false;
+      e.preventDefault();
+      e.stopImmediatePropagation();
+    }, true);
+
+    document.getElementById('btn-camera-left')?.addEventListener('click', () => this._camera.rotateLeft());
+    document.getElementById('btn-camera-right')?.addEventListener('click', () => this._camera.rotateRight());
 
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
@@ -414,6 +476,9 @@ export class Game {
   }
 
   _render() {
+    // Street life runs on real time (clamped so a backgrounded tab doesn't
+    // teleport cars) — independent of sim speed and pause, it's decorative.
+    this._exterior?.update(Math.min(this._extClock?.getDelta() ?? 0, 0.1));
     this._renderer.render(this._scene, this._camera.camera);
   }
 
@@ -436,7 +501,10 @@ export class Game {
       const simHits   = raycaster.intersectObjects(simMeshes, true);
       if (simHits.length > 0) {
         const hit = simHits[0].object;
-        const sim = this.sims.find(s => s.mesh === hit || s.mesh.children.includes(hit));
+        const sim = this.sims.find(s => {
+          for (let node = hit; node; node = node.parent) if (node === s.mesh) return true;
+          return false;
+        });
         if (sim) { this._selectSim(sim); return; }
       }
       // Ground click → move selected sim
@@ -451,16 +519,31 @@ export class Game {
   }
 
   _selectSim(sim) {
+    if (!sim || sim._atWork) return false;
     for (const s of this.sims) s.setSelected(false);
     sim.setSelected(true);
     this.selectedSim = sim;
     bus.emit('sim:selected', { sim });
     // LifeCyclePanel re-renders itself on sim:selected (see its constructor).
+    return true;
+  }
+
+  _handleSimAtWork(sim) {
+    if (!sim || this.selectedSim !== sim) return;
+    const replacement = this.sims.find(candidate =>
+      candidate !== sim && !candidate._isVisitor && !candidate._atWork && !candidate._outing);
+    if (replacement) {
+      this._selectSim(replacement);
+      return;
+    }
+    for (const candidate of this.sims) candidate.setSelected(false);
+    this.selectedSim = null;
+    bus.emit('sim:selectionCleared', { reason: 'work', sim });
   }
 
   /** Spawn a Sim on the lot (used for visitors via PopulationSystem). */
   _spawnSim(def, gx, gz) {
-    const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null);
+    const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
     sim._isVisitor = !!def.visitor;
     const pos = (gx != null && gz != null) ? { x: gx, z: gz } : this.world.randomAvailableCell(sim);
     if (pos) sim.setPosition(pos.x, pos.z);
@@ -478,8 +561,11 @@ export class Game {
     this._scene.remove(sim.mesh);
     this.world.releaseCellFor(sim.id);
     if (this.selectedSim === sim) {
-      this.selectedSim = this.sims[0] ?? null;
-      if (this.selectedSim) bus.emit('sim:selected', { sim: this.selectedSim });
+      const replacement = this.sims.find(candidate =>
+        !candidate._isVisitor && !candidate._atWork && !candidate._outing) ?? null;
+      this.selectedSim = null;
+      if (replacement) this._selectSim(replacement);
+      else bus.emit('sim:selectionCleared', { reason: 'despawn', sim });
     }
     bus.emit('sim:despawned', { simId: sim.id });
   }
@@ -498,24 +584,54 @@ export class Game {
     return true;
   }
 
-  /** Hide a Sim and halt its AI while it's away at work. */
-  _sendToWork(sim) {
+  /** Instantly hide a Sim and halt its AI (final step of leaving the lot). */
+  _hideOffLot(sim) {
     sim.mesh.visible = false;
     sim._path = [];
     sim.isMoving = false;
+    sim._departing = false;
     sim.brain?.override?.([]);            // drop current action
     this.world.releaseCellFor(sim.id);    // free its tile/reservation
     sim.showBubble?.('', 0);
   }
 
-  /** Bring a Sim back onto the lot after work. */
+  /** Send a Sim off-lot: walk to the front door first, then vanish there
+   * (instead of blinking out mid-room). Falls back to an instant hide if no
+   * entry point exists or the walk gets dropped. */
+  _sendToWork(sim) {
+    if (sim._departing) {
+      // Self-heal: if the walk-out queue was cleared by something else,
+      // don't leave the Sim stranded visible-but-at-work forever.
+      if (sim.brain?._queue?.isEmpty?.()) this._hideOffLot(sim);
+      return;
+    }
+    const entry = this.world.getEntryPointByType?.('front_door');
+    if (!entry) { this._hideOffLot(sim); return; }
+    sim._departing = true;
+    const game = this;
+    sim.brain?.override?.([
+      new WalkToAction(sim, this.world, entry.insideGx, entry.insideGz),
+      // Tiny terminal action: hide at the door.
+      { label: 'Depart', done: false,
+        enter() { game._hideOffLot(sim); this.done = true; },
+        update() {}, exit() {} },
+    ]);
+    if (!sim.brain) this._hideOffLot(sim);
+  }
+
+  /** Bring a Sim back onto the lot after work — re-entering at the front door. */
   _returnFromWork(sim) {
+    const entry = this.world.getEntryPointByType?.('front_door');
+    if (entry) {
+      const cell = this.world.findNearestAvailableCell(entry.insideGx, entry.insideGz, sim, 4);
+      if (cell) sim.setPosition(cell.x, cell.z);
+    }
     sim.mesh.visible = true;
   }
 
   selectSimByIndex(index) {
     const sim = this.sims[index];
-    if (sim) this._selectSim(sim);
+    return this._selectSim(sim);
   }
 
   togglePause() {
@@ -592,8 +708,12 @@ export class Game {
     applyActive(this.clock.speed); // reflect the default preset
     q('btn-rel')?.addEventListener('click', () => {
       const el = q('rel-panel');
-      if (el) el.style.display = el.style.display === 'none' ? 'block' : 'none';
-      q('btn-rel')?.classList.toggle('active');
+      // The panel starts hidden via CSS with an EMPTY inline style, so the
+      // inline value must be treated as "hidden" too — comparing it to 'none'
+      // alone made the first click a no-op (and desynced the button state).
+      const opening = !!el && (el.style.display === 'none' || el.style.display === '');
+      if (el) el.style.display = opening ? 'block' : 'none';
+      q('btn-rel')?.classList.toggle('active', opening);
     });
     q('btn-export-log')?.addEventListener('click', () => this.sessionLog?.export());
     q('btn-save')?.addEventListener('click', () => this._saveSlotPanel?.open('save'));
@@ -827,7 +947,8 @@ export class Game {
     // Sprint 5/6 — build
     if (state.budget)             this.budgetSystem.restore(state.budget);
     if (state.walls)            { this.wallManager.restore(state.walls); this.roomDetector.analyse(); }
-    bus.emit('sim:selected', { sim: this.selectedSim });
+    if (this.selectedSim?._atWork) this._handleSimAtWork(this.selectedSim);
+    else if (this.selectedSim) this._selectSim(this.selectedSim);
   }
 
   async _save() {

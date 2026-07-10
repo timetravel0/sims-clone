@@ -23,9 +23,21 @@ import { deadlineAfter, simulationNow } from '../core/SimulationTime.js';
 
 let _pid = 0;
 
+// Routed through Math.random (not crypto.randomUUID) so person ids stay
+// deterministic under the project's seeded-RNG convention (ADR-0006):
+// `?seed=` in the browser and the headless harness both monkey-patch
+// Math.random, and identity-keyed systems (memory, relationships) need ids
+// to reproduce exactly across runs of the same seed.
+function uuidV4() {
+  return 'xxxxxxxx-xxxx-4xxx-yxxx-xxxxxxxxxxxx'.replace(/[xy]/g, c => {
+    const r = (Math.random() * 16) | 0;
+    const v = c === 'x' ? r : (r & 0x3) | 0x8;
+    return v.toString(16);
+  });
+}
+
 function nextPersonId() {
-  if (globalThis.crypto?.randomUUID) return `p_${globalThis.crypto.randomUUID()}`;
-  return `p_${++_pid}`;
+  return `p_${uuidV4()}`;
 }
 
 function syncCounterFromPersonId(id) {

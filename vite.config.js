@@ -10,6 +10,11 @@ export default defineConfig({
     port: 1420,
     strictPort: true,
   },
+  test: {
+    // tests/e2e/* are Playwright specs (own runner, own `test`/`expect`) —
+    // Vitest must not try to collect them.
+    exclude: ['**/node_modules/**', 'tests/e2e/**'],
+  },
   build: {
     rollupOptions: {
       output: {

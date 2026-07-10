@@ -28,6 +28,7 @@ export class MemoryInspectorPanel {
 
   _build() {
     this._el = document.createElement('div');
+    this._el.id = 'memory-inspector-panel';
     Object.assign(this._el.style, {
       display: 'none', position: 'fixed', top: '60px', right: '10px',
       width: '300px', maxHeight: '70vh', background: 'rgba(15,20,40,0.96)',

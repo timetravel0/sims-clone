@@ -1,4 +1,3 @@
-import * as THREE from 'three';
 import { ObjectRegistry }       from '../systems/ObjectRegistry.js';
 import { FurnitureMeshFactory, addSocialRing } from './FurnitureMeshFactory.js';
 
@@ -23,6 +22,14 @@ export class Furniture {
 
     // Build procedural mesh (needTarget gives crafted objects a shape by type)
     this.mesh = FurnitureMeshFactory.build(id, color, this.needTarget);
+
+    // Furniture is indoors. Disabling shadow participation avoids dark pools
+    // inside rooms and removes a large amount of unnecessary shadow-map work.
+    this.mesh.traverse?.(part => {
+      if (!part.isMesh) return;
+      part.castShadow = false;
+      part.receiveShadow = false;
+    });
 
     // Social gold ring
     if (this.social) addSocialRing(this.mesh);

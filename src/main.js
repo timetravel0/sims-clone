@@ -1,9 +1,11 @@
 import * as THREE from 'three';
 import { Game } from './core/Game.js';
+import { WindowManager } from './ui/WindowManager.js';
 
 // Expose THREE globally so ContextMenu and other modules can use it
 // without creating a circular import chain.
 window._THREE = THREE;
+window._windowManager = new WindowManager();
 
 // The app runs as a web app (served by Vite, opened in Chrome via `npm run app`).
 // Persistence is real SQLite through sql.js. Under `npm run app`, a local Node

@@ -215,7 +215,7 @@ export class BuildModeWalls {
     // 1. Furniture at the clicked tile
     const f = this._world.furniture?.find(f => f.gx === gx && f.gz === gz);
     if (f) {
-      const cost = ObjectRegistry.get(f.id)?.cost ?? 0;
+      const cost = ObjectRegistry.get(f.id)?.price ?? 0;
       this._world.removeFurniture(gx, gz);
       if (cost > 0) budgetSystem.sellRefund(cost);
       return;

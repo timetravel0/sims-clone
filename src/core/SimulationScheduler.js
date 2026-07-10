@@ -11,7 +11,13 @@ export class SimulationScheduler {
 
     for (const sim of game.sims ?? []) {
       if (sim._atWork || sim._outing) {
-        if (sim.mesh?.visible) (game._sendToWork ?? game._sendOffLot)?.call(game, sim);
+        if (sim.mesh?.visible) {
+          (game._sendToWork ?? game._sendOffLot)?.call(game, sim);
+          // Browser sims walk to the front door before vanishing; keep the
+          // sim ticking so that walk actually advances. (Headless hides
+          // instantly — _departing is never set there.)
+          if (sim._departing) sim.update?.(scaled);
+        }
         continue;
       }
       if (sim.mesh && !sim.mesh.visible) (game._returnFromWork ?? game._returnOnLot)?.call(game, sim);

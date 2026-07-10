@@ -11,18 +11,47 @@ import { GameContext }  from '../core/GameContext.js';
 let _idCounter = 0;
 const SPEED = 3.5;
 
+const STAGE_SCALE = {
+  baby:       { x: 0.58, y: 0.46, z: 0.58, labelY: 0.98 },
+  child:      { x: 0.76, y: 0.70, z: 0.76, labelY: 1.38 },
+  teen:       { x: 0.88, y: 0.88, z: 0.88, labelY: 1.68 },
+  youngAdult: { x: 1.00, y: 1.00, z: 1.00, labelY: 1.90 },
+  adult:      { x: 1.04, y: 1.00, z: 1.04, labelY: 1.90 },
+  elder:      { x: 0.98, y: 0.94, z: 0.98, labelY: 1.80 },
+};
+const STAGE_LABEL = {
+  baby: 'BABY', child: 'CHILD', teen: 'TEEN', youngAdult: 'YOUNG ADULT',
+  adult: 'ADULT', elder: 'ELDER',
+};
+
+function genderKind(value) {
+  const text = String(value ?? '').toLowerCase();
+  if (text.includes('female') || text.includes('♀')) return 'female';
+  if (text.includes('male') || text.includes('♂')) return 'male';
+  return 'other';
+}
+
+function genderSymbol(kind) {
+  return kind === 'female' ? '♀' : kind === 'male' ? '♂' : '⚧';
+}
+
 function syncCounterFromId(id) {
   const m = /^sim_(\d+)$/.exec(String(id ?? ''));
   if (m) _idCounter = Math.max(_idCounter, Number(m[1]));
 }
 
 export class Sim {
-  constructor(scene, world, _bus, name = 'Sim', color = 0x4fc3f7, traits = {}, id = null, gender = null) {
+  constructor(scene, world, _bus, name = 'Sim', color = 0x4fc3f7, traits = {}, id = null, gender = null, appearance = {}) {
     this._id       = null;
     this.id        = id ?? `sim_${++_idCounter}`;
     this.name      = name;
     this.color     = color;
     this.gender    = gender;
+    this.appearance = {
+      skinTone: appearance.skinTone ?? 0xf1c27d,
+      hairColor: appearance.hairColor ?? (genderKind(gender) === 'male' ? 0x3a2418 : 0x4a2b20),
+    };
+    this.lifeStage = appearance.lifeStage ?? 'youngAdult';
     this._scene    = scene;
     this._world    = world;
     this.gx        = 1;
@@ -75,16 +104,56 @@ export class Sim {
 
   _buildMesh(color) {
     this.mesh = new THREE.Group();
-    const bodyGeo = new THREE.CapsuleGeometry(0.22, 0.55, 4, 8);
-    const bodyMat = new THREE.MeshLambertMaterial({ color });
-    const body    = new THREE.Mesh(bodyGeo, bodyMat);
-    body.position.y = 0.55; body.castShadow = true;
-    this.mesh.add(body);
-    const headGeo = new THREE.SphereGeometry(0.18, 8, 8);
-    const headMat = new THREE.MeshLambertMaterial({ color: 0xf5cba7 });
-    const head    = new THREE.Mesh(headGeo, headMat);
-    head.position.y = 1.1; head.castShadow = true;
-    this.mesh.add(head);
+    this.mesh.userData.sim = this;
+    this._figure = new THREE.Group();
+    this._figure.name = 'sim-figure';
+    this.mesh.add(this._figure);
+
+    const kind = genderKind(this.gender);
+    const skinMat = new THREE.MeshLambertMaterial({ color: this.appearance.skinTone });
+    const hairMat = new THREE.MeshLambertMaterial({ color: this.appearance.hairColor });
+    const outfitMat = new THREE.MeshLambertMaterial({ color });
+    const lowerMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.58) });
+    const shoeMat = new THREE.MeshLambertMaterial({ color: 0x292624 });
+    const add = (geometry, material, x, y, z = 0, rotationZ = 0) => {
+      const part = new THREE.Mesh(geometry, material);
+      part.position.set(x, y, z);
+      part.rotation.z = rotationZ;
+      part.castShadow = false;
+      part.receiveShadow = false;
+      this._figure.add(part);
+      return part;
+    };
+
+    // Separated legs, shoes, torso, neck, arms and head make the silhouette
+    // read as a person even at the game's normal isometric zoom.
+    add(new THREE.CapsuleGeometry(0.075, 0.42, 3, 7), lowerMat, -0.10, 0.38);
+    add(new THREE.CapsuleGeometry(0.075, 0.42, 3, 7), lowerMat,  0.10, 0.38);
+    add(new THREE.BoxGeometry(0.16, 0.10, 0.28), shoeMat, -0.10, 0.10, 0.055);
+    add(new THREE.BoxGeometry(0.16, 0.10, 0.28), shoeMat,  0.10, 0.10, 0.055);
+
+    const shoulders = kind === 'male' ? 0.29 : kind === 'female' ? 0.25 : 0.27;
+    const hips      = kind === 'female' ? 0.25 : 0.21;
+    add(new THREE.CylinderGeometry(shoulders, hips, 0.58, 10), outfitMat, 0, 0.91);
+    add(new THREE.CylinderGeometry(hips, hips * 0.94, 0.18, 10), lowerMat, 0, 0.57);
+    add(new THREE.CylinderGeometry(0.048, 0.055, 0.48, 7), skinMat, -shoulders - 0.055, 0.90, 0, -0.08);
+    add(new THREE.CylinderGeometry(0.048, 0.055, 0.48, 7), skinMat,  shoulders + 0.055, 0.90, 0,  0.08);
+    add(new THREE.CylinderGeometry(0.075, 0.085, 0.10, 8), skinMat, 0, 1.245);
+    add(new THREE.SphereGeometry(0.205, 12, 9), skinMat, 0, 1.43);
+
+    // Hair silhouettes deliberately differ so gender presentation remains
+    // legible without relying only on colour or the marker above the Sim.
+    const crown = add(new THREE.SphereGeometry(0.215, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat, 0, 1.50);
+    crown.scale.set(1.02, 0.86, 1.04);
+    if (kind === 'female') {
+      add(new THREE.SphereGeometry(0.17, 10, 8), hairMat, 0, 1.35, -0.10).scale.set(1.15, 1.45, 0.70);
+      add(new THREE.CapsuleGeometry(0.045, 0.18, 3, 6), hairMat, -0.19, 1.34, 0, -0.06);
+      add(new THREE.CapsuleGeometry(0.045, 0.18, 3, 6), hairMat,  0.19, 1.34, 0,  0.06);
+    } else if (kind === 'other') {
+      const tuft = add(new THREE.ConeGeometry(0.12, 0.22, 7), hairMat, 0.04, 1.68);
+      tuft.rotation.z = -0.18;
+    }
+
     const ringGeo = new THREE.RingGeometry(0.28, 0.35, 24);
     const ringMat = new THREE.MeshBasicMaterial({
       color: 0xffffff, side: THREE.DoubleSide, transparent: true, opacity: 0
@@ -93,12 +162,88 @@ export class Sim {
     this._ring.rotation.x = -Math.PI / 2;
     this._ring.position.y = 0.05;
     this.mesh.add(this._ring);
+    this._selectionMarker = this._buildSelectionMarker();
+    this.mesh.add(this._selectionMarker);
+    this._selectionMarkerTime = Math.random() * Math.PI * 2;
+    this._identityMarker = this._buildIdentityMarker();
+    if (this._identityMarker) this.mesh.add(this._identityMarker);
+    this.setLifeStage(this.lifeStage);
     this.mesh.position.set(this.gx, 0, this.gz);
+  }
+
+  _buildSelectionMarker() {
+    const marker = new THREE.Group();
+    marker.name = 'sim-selection-plumbob';
+    marker.visible = false;
+
+    const diamond = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.18, 0),
+      new THREE.MeshBasicMaterial({ color: 0x39ff71, depthTest: false }),
+    );
+    diamond.scale.y = 1.55;
+    diamond.renderOrder = 102;
+
+    const glow = new THREE.Mesh(
+      new THREE.OctahedronGeometry(0.235, 0),
+      new THREE.MeshBasicMaterial({
+        color: 0xa7ffbd, transparent: true, opacity: 0.22,
+        wireframe: true, depthTest: false,
+      }),
+    );
+    glow.scale.y = 1.55;
+    glow.renderOrder = 101;
+    marker.add(diamond, glow);
+    return marker;
+  }
+
+  _buildIdentityMarker() {
+    if (typeof globalThis.document?.createElement !== 'function') return null;
+    const canvas = document.createElement('canvas');
+    canvas.width = 512; canvas.height = 96;
+    const texture = new THREE.CanvasTexture(canvas);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const sprite = new THREE.Sprite(new THREE.SpriteMaterial({ map: texture, transparent: true, depthTest: false }));
+    sprite.renderOrder = 100;
+    sprite.scale.set(1.35, 0.255, 1);
+    sprite.userData.canvas = canvas;
+    return sprite;
+  }
+
+  _renderIdentityMarker() {
+    const marker = this._identityMarker;
+    if (!marker) return;
+    const canvas = marker.userData.canvas;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const kind = genderKind(this.gender);
+    const label = `${genderSymbol(kind)}  ${STAGE_LABEL[this.lifeStage] ?? String(this.lifeStage).toUpperCase()}`;
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.fillStyle = 'rgba(15, 20, 30, 0.82)';
+    ctx.beginPath(); ctx.roundRect(4, 8, 504, 80, 22); ctx.fill();
+    ctx.strokeStyle = kind === 'female' ? '#ff9ec4' : kind === 'male' ? '#83c9ff' : '#c5a3ff';
+    ctx.lineWidth = 5; ctx.stroke();
+    ctx.fillStyle = '#ffffff';
+    ctx.font = '700 34px system-ui, sans-serif';
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillText(label, 256, 49);
+    marker.material.map.needsUpdate = true;
+  }
+
+  setLifeStage(stage = 'youngAdult') {
+    this.lifeStage = STAGE_SCALE[stage] ? stage : 'youngAdult';
+    const p = STAGE_SCALE[this.lifeStage];
+    this._figure?.scale.set(p.x, p.y, p.z);
+    if (this._figure) this._figure.rotation.z = this.lifeStage === 'elder' ? 0.035 : 0;
+    if (this._identityMarker) this._identityMarker.position.set(0, p.labelY, 0);
+    this._selectionMarkerBaseY = p.labelY + 0.42;
+    if (this._selectionMarker) this._selectionMarker.position.set(0, this._selectionMarkerBaseY, 0);
+    this._renderIdentityMarker();
   }
 
   setSelected(on) {
     this._selected = on;
     this._ring.material.opacity = on ? 0.85 : 0;
+    if (this._selectionMarker) this._selectionMarker.visible = !!on;
   }
 
   setPosition(gx, gz) {
@@ -146,10 +291,19 @@ export class Sim {
     this.mood.recalculate(this.needs.getAll(), this.personality, this.emotions.moodBonus); // ← bonus
     this.brain.update(dt);
     this._updateBubble(dt);
+    this._updateSelectionMarker(dt);
     // Ring colour reflects dominant emotion > mood tier
     const dom = this.emotions.dominant;
     const ringColor = dom ? dom.def.color : (this.mood.info?.color || '#fff');
     this._ring.material.color.set(ringColor);
+  }
+
+  _updateSelectionMarker(dt) {
+    if (!this._selectionMarker?.visible) return;
+    this._selectionMarkerTime += Math.min(dt, 0.1);
+    this._selectionMarker.rotation.y += Math.min(dt, 0.1) * 1.8;
+    this._selectionMarker.position.y = this._selectionMarkerBaseY
+      + Math.sin(this._selectionMarkerTime * 2.4) * 0.055;
   }
 
   _moveAlongPath(dt) {
@@ -241,6 +395,7 @@ export class Sim {
   serialise() {
     return {
       id: this.id, name: this.name, color: this.color, gender: this.gender,
+      appearance: { ...this.appearance, lifeStage: this.lifeStage },
       gx: this.gx, gz: this.gz,
       needs:       this.needs.serialise(),
       mood:        this.mood.serialise(),
@@ -253,6 +408,8 @@ export class Sim {
   restore(data) {
     if (data.id && data.id !== this.id) this.id = data.id;
     this.gender = data.gender ?? this.gender ?? null;
+    if (data.appearance) this.appearance = { ...this.appearance, ...data.appearance };
+    this.setLifeStage(data.appearance?.lifeStage ?? this.lifeStage);
     this.gx = data.gx; this.gz = data.gz;
     this.worldX = data.gx; this.worldZ = data.gz;
     this._path = [];

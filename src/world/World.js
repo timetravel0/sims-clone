@@ -5,8 +5,11 @@ import { DoorManager } from './DoorManager.js';
 import { DEFAULT_HOUSE_FURNITURE } from '../config/defaultScenario.js';
 import { bus } from '../core/EventBus.js';
 
-const FLOOR_COLOR = 0x4a3f35;
-const WALL_COLOR  = 0x2e2620;
+// Warm parquet in two alternating tones + cream plaster walls — the previous
+// near-black palette read as a void, not a home.
+const FLOOR_COLOR     = 0x8a6b4f;
+const FLOOR_COLOR_ALT = 0x7a5d44;
+const WALL_COLOR      = 0xa89684;
 
 export class World {
   constructor(scene) {
@@ -20,8 +23,15 @@ export class World {
     this._expansions = [];          // {direction, tiles} log, replayed on load
     this.kitchenHygiene = 100;      // 0..100 — dirtied by cooking, restored by washing
     this.dirtyDishes = 0;
-    this._floorMat = new THREE.MeshLambertMaterial({ color: FLOOR_COLOR });
-    this._wallMat  = new THREE.MeshLambertMaterial({ color: WALL_COLOR });
+    this._floorMat    = new THREE.MeshLambertMaterial({ color: FLOOR_COLOR });
+    this._floorMatAlt = new THREE.MeshLambertMaterial({ color: FLOOR_COLOR_ALT });
+    this._wallMat     = new THREE.MeshLambertMaterial({
+      color: WALL_COLOR,
+      transparent: true,
+      opacity: 0.38,
+      depthWrite: false,
+      side: THREE.DoubleSide,
+    });
 
     this._buildFloor();
     this._buildWalls();
@@ -37,9 +47,11 @@ export class World {
     for (let z = 0; z < this.tilemap.height; z++) {
       for (let x = 0; x < this.tilemap.width; x++) {
         if (this.tilemap.get(x, z) !== TILE.WALL) {
-          const mesh = new THREE.Mesh(geo, this._floorMat);
+          const mesh = new THREE.Mesh(geo, (x + z) % 2 ? this._floorMatAlt : this._floorMat);
           mesh.position.set(x, -0.05, z);
-          mesh.receiveShadow = true;
+          // Interior lighting is intentionally shadow-free: floor plans and
+          // Sims stay readable regardless of the sun angle.
+          mesh.receiveShadow = false;
           mesh.userData = { gridX: x, gridZ: z, isGround: true };
           this._scene.add(mesh);
           this.groundMeshes.push(mesh);
@@ -61,8 +73,9 @@ export class World {
     if (this._wallMeshes.has(key)) return;
     const mesh = new THREE.Mesh(new THREE.BoxGeometry(1, 1.5, 1), this._wallMat);
     mesh.position.set(x, 0.75, z);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
+    mesh.castShadow = false;
+    mesh.receiveShadow = false;
+    mesh.renderOrder = 5;
     this._scene.add(mesh);
     this._wallMeshes.set(key, mesh);
   }
@@ -205,7 +218,7 @@ export class World {
     const sims = globalThis.window?._game?.sims || [];
     return sims.some(sim => {
       if (sim.id === exceptSimId) return false;
-      if (sim._atWork) return false;   // away at work — not a blocker
+      if (sim._atWork || sim._outing) return false;   // off-lot — not a blocker
       const dx = sim.worldX - gx;
       const dz = sim.worldZ - gz;
       return Math.sqrt(dx * dx + dz * dz) < 0.55;
@@ -272,7 +285,7 @@ export class World {
         } else {
           this._removeWallMesh(x, z);          // old border opened to floor
           if (!floorKeys.has(key)) {
-            const mesh = new THREE.Mesh(geo, this._floorMat);
+            const mesh = new THREE.Mesh(geo, (x + z) % 2 ? this._floorMatAlt : this._floorMat);
             mesh.position.set(x, -0.05, z);
             mesh.receiveShadow = true;
             mesh.userData = { gridX: x, gridZ: z, isGround: true };

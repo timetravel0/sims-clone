@@ -73,6 +73,7 @@ export class AgeSystem {
         const oldStage = d.stage;
         d.stage = newStage;
         sim._needMult = STAGE_NEED_MULT[newStage] ?? 1.0;
+        sim.setLifeStage?.(newStage);
 
         bus.emit('lifecycle:stageChanged', { sim, oldStage, newStage, age: newDays });
         bus.emit('story:entry', {
@@ -143,6 +144,7 @@ export class AgeSystem {
       d.days    = saved.days    ?? 0;
       d.stage   = saved.stage   ?? 'youngAdult';
       sim._needMult = STAGE_NEED_MULT[d.stage] ?? 1.0;
+      sim.setLifeStage?.(d.stage);
     }
   }
 
@@ -150,6 +152,7 @@ export class AgeSystem {
   registerAt(sim, days = 13) {
     const stage = stageForAge(days);
     sim._needMult = STAGE_NEED_MULT[stage] ?? 1.0;
+    sim.setLifeStage?.(stage);
     this._data.set(sim.id, { seconds: days * SECONDS_PER_DAY, days, stage });
   }
 
@@ -158,6 +161,7 @@ export class AgeSystem {
   _initSim(sim) {
     const stage = 'youngAdult';
     sim._needMult = STAGE_NEED_MULT[stage];
+    sim.setLifeStage?.(stage);
     this._data.set(sim.id, { seconds: 0, days: 18, stage });
   }
 }

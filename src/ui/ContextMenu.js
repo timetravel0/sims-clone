@@ -81,8 +81,7 @@ export class ContextMenu {
     const simHits = rc.intersectObjects(otherSims.map(s => s.mesh), true);
     if (simHits.length) {
       const hit    = simHits[0].object;
-      const target = otherSims.find(s =>
-        s.mesh === hit || s.mesh === hit.parent || s.mesh === hit.parent?.parent);
+      const target = otherSims.find(s => this._belongsTo(hit, s.mesh));
       if (target) {
         items.push({ label: `💬 Chat with ${target.name}`,     action: () => this._triggerSocial(selectedSim, target, 'chat') });
         items.push({ label: `😄 Tell joke to ${target.name}`, action: () => this._triggerSocial(selectedSim, target, 'joke') });
@@ -118,13 +117,17 @@ export class ContextMenu {
     const anyHits = rc.intersectObjects(this._game.sims.map(s => s.mesh), true);
     if (anyHits.length) {
       const hit = anyHits[0].object;
-      const idx = this._game.sims.findIndex(s =>
-        s.mesh === hit || s.mesh === hit.parent || s.mesh === hit.parent?.parent);
+      const idx = this._game.sims.findIndex(s => this._belongsTo(hit, s.mesh));
       if (idx >= 0) {
         items.push({ label: `🎯 Select ${this._game.sims[idx].name}`, action: () => this._game.selectSimByIndex(idx) });
         this._show(e.clientX, e.clientY, items);
       }
     }
+  }
+
+  _belongsTo(object, root) {
+    for (let node = object; node; node = node.parent) if (node === root) return true;
+    return false;
   }
 
   /** Walk up the hit object's ancestors to find which furniture's mesh it belongs to. */

@@ -23,6 +23,21 @@ export class NeedsPanel {
     }
   }
   setSimName(name) { document.getElementById('sim-name').textContent = name; }
+  setUnavailable(message = 'No Sim available') {
+    this.setSimName(message);
+    const identity = document.getElementById('sim-identity');
+    if (identity) identity.textContent = '💼 At work';
+    this.setTraits('Select a Sim when they return home.');
+  }
+  setIdentity(gender, stage) {
+    const el = document.getElementById('sim-identity');
+    if (!el) return;
+    const text = String(gender ?? '').toLowerCase();
+    const symbol = text.includes('female') || text.includes('♀') ? '♀'
+      : text.includes('male') || text.includes('♂') ? '♂' : '⚧';
+    const labels = { youngAdult: 'Young Adult', baby: 'Baby', child: 'Child', teen: 'Teen', adult: 'Adult', elder: 'Elder' };
+    el.textContent = `${symbol} ${labels[stage] ?? stage ?? 'Young Adult'}`;
+  }
   setTraits(text) {
     const el = document.getElementById('sim-traits');
     if (el) el.textContent = text || '';

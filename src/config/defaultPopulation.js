@@ -5,9 +5,9 @@
 
 // Initial household used when no save exists and the SimCreator is skipped.
 export const SIM_DEFS = [
-  { name: 'Alice', color: 0x4fc3f7, traits: { outgoing: 0.7, playful: 0.5, nice: 0.6 } },
-  { name: 'Bob',   color: 0xef9a9a, traits: { neurotic: 0.6, ambitious: 0.8 } },
-  { name: 'Cleo',  color: 0xa5d6a7, traits: { nice: 0.9, outgoing: -0.3 } },
+  { name: 'Alice', color: 0x4f86c6, gender: '♀ Female', appearance: { skinTone: 0xe0ac69, hairColor: 0x5a3020 }, traits: { outgoing: 0.7, playful: 0.5, nice: 0.6 } },
+  { name: 'Bob',   color: 0x3f8f72, gender: '♂ Male',   appearance: { skinTone: 0xc68642, hairColor: 0x24170f }, traits: { neurotic: 0.6, ambitious: 0.8 } },
+  { name: 'Cleo',  color: 0xa8669a, gender: '⚧ Other',  appearance: { skinTone: 0x8d5524, hairColor: 0x242a45 }, traits: { nice: 0.9, outgoing: -0.3 } },
 ];
 
 // Map SimCreator string traits onto the 5 personality axes.

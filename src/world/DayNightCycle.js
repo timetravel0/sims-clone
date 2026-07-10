@@ -32,12 +32,15 @@ export class DayNightCycle {
     this._sun.castShadow = true;
     this._sun.shadow.mapSize.set(2048, 2048);
     this._sun.shadow.camera.near = 0.5;
-    this._sun.shadow.camera.far = 80;
-    this._sun.shadow.camera.left = -20;
-    this._sun.shadow.camera.right = 20;
-    this._sun.shadow.camera.top = 20;
-    this._sun.shadow.camera.bottom = -20;
-    scene.add(this._sun);
+    this._sun.shadow.camera.far = 100;
+    // Frustum wide enough to cover the exterior (street/garden), not just the lot.
+    this._sun.shadow.camera.left = -30;
+    this._sun.shadow.camera.right = 30;
+    this._sun.shadow.camera.top = 30;
+    this._sun.shadow.camera.bottom = -30;
+    this._sun.shadow.bias = -0.0004;   // avoid acne on the large flat grass plane
+    this._sun.target.position.set(8, 0, 8);   // aim at the lot centre, not the origin
+    scene.add(this._sun, this._sun.target);
 
     this._moon = new THREE.DirectionalLight(0x8888cc, 0.2);
     this._moon.position.set(-10, 15, -10);

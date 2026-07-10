@@ -21,17 +21,25 @@ export class ActionQueue {
 
   update(dt) {
     if (!this._current && this._queue.length > 0) {
-      this._current = this._queue.shift();
-      this._current.enter?.();
-      if (this._current._sim) {
-        bus.emit('sim:action', { simId: this._current._sim.id, label: this._current.label });
+      const action = this._queue.shift();
+      this._current = action;
+      action.enter?.();
+      // enter() may synchronously emit an event whose listener overrides or
+      // clears this queue. Never dereference the mutable slot afterwards.
+      if (this._current !== action) return;
+      if (action._sim) {
+        bus.emit('sim:action', { simId: action._sim.id, label: action.label });
       }
     }
     if (!this._current) return;
-    this._current.update(dt);
-    if (this._current.done) {
-      const simId = this._current._sim?.id;
-      this._current.exit?.();
+    const action = this._current;
+    action.update(dt);
+    // update() has the same re-entrancy risk as enter(). clear() already ran
+    // exit() in that case, so there is nothing more for this tick to do.
+    if (this._current !== action) return;
+    if (action.done) {
+      const simId = action._sim?.id;
+      action.exit?.();
       this._current = null;
       if (simId && this._queue.length === 0) bus.emit('sim:action', { simId, label: '' });
     }

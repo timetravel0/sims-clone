@@ -108,7 +108,7 @@ export class HeadlessRuntime {
     this.roomDetector = new RoomDetector(this.world.tilemap, this.wallManager);
 
     for (const def of household) {
-      const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null);
+      const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
       const pos = this.world.randomAvailableCell(sim);
       if (pos) sim.setPosition(pos.x, pos.z);
       this.sims.push(sim);
@@ -179,7 +179,7 @@ export class HeadlessRuntime {
   createCustomObject(def) { return this.objectRegistry?.registerCustom?.(def); }
 
   _spawnSim(def, gx, gz) {
-    const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null);
+    const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
     sim._isVisitor = !!def.visitor;
     const pos = (gx != null && gz != null) ? { x: gx, z: gz } : this.world.randomAvailableCell(sim);
     if (pos) sim.setPosition(pos.x, pos.z);

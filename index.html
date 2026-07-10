@@ -23,6 +23,7 @@
   <!-- Needs panel -->
   <div id="needs-panel">
     <h3 id="sim-name">Sim</h3>
+    <div id="sim-identity"></div>
     <div id="sim-mood"></div>
     <div id="sim-traits"></div>
     <div id="sim-status"></div>
@@ -64,7 +65,13 @@
   </div>
   <canvas id="room-overlay"></canvas>
 
-  <div id="hint">Left-click: move / select &nbsp;|&nbsp; Right-click: actions</div>
+  <div id="camera-controls" aria-label="Camera controls">
+    <button id="btn-camera-left" title="Rotate view left (Q)">↺ Rotate</button>
+    <span>Camera</span>
+    <button id="btn-camera-right" title="Rotate view right (E)">Rotate ↻</button>
+  </div>
+
+  <div id="hint">Wheel: zoom &nbsp;|&nbsp; Middle-drag or ⌥/Alt + drag: rotate &nbsp;|&nbsp; Q / E: rotate &nbsp;|&nbsp; Right-click: actions</div>
 
   <div id="toolbar">
     <button id="btn-pause">⏸ Pause</button>

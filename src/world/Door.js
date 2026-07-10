@@ -28,7 +28,7 @@ export class Door {
     const frameMat = new THREE.MeshLambertMaterial({ color: 0x5c3d1e });
     this.mesh = new THREE.Group();
     const frame = new THREE.Mesh(frameGeo, frameMat);
-    frame.castShadow = true;
+    frame.castShadow = false;
     this.mesh.add(frame);
 
     // Panel (the swinging part)
@@ -39,7 +39,7 @@ export class Door {
     );
     const panelMat = new THREE.MeshLambertMaterial({ color });
     this._panel = new THREE.Mesh(panelGeo, panelMat);
-    this._panel.castShadow = true;
+    this._panel.castShadow = false;
     // Pivot at edge
     const pivot = new THREE.Group();
     pivot.position.set(

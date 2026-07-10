@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ObjectRegistry } from '../systems/ObjectRegistry.js';
 import { bus } from '../core/EventBus.js';
 import { Logger } from '../utils/Logger.js';
+import { budgetSystem } from '../systems/BudgetSystem.js';
 
 // Re-export catalog derived from registry for UI
 export const FURNITURE_CATALOG = () => ObjectRegistry.all();
@@ -62,9 +63,21 @@ export class BuildMode {
     if (hits.length > 0) {
       const p = hits[0].point;
       const gx = Math.round(p.x), gz = Math.round(p.z);
+      if (!this._world.isCellAvailable(gx, gz)) { Logger.warn(`[Build] Cannot place at (${gx},${gz})`); return; }
+      const price = this._selected.price ?? 0;
+      // Mirrors BuildModeWalls: debit before placing, matching wall/door cost
+      // handling. World.placeFurniture() itself stays free of budget concerns
+      // since it's also used to lay out the starter home's default furniture.
+      if (price > 0 && !budgetSystem.debit(price, 'furniture', { id: this._selected.id })) {
+        Logger.warn(`[Build] Cannot afford ${this._selected.id} (§${price})`);
+        return;
+      }
       const ok = this._world.placeFurniture({ ...this._selected, gx, gz });
       if (ok) Logger.info(`[Build] Placed ${this._selected.id} at (${gx},${gz})`);
-      else    Logger.warn(`[Build] Cannot place at (${gx},${gz})`);
+      else {
+        Logger.warn(`[Build] Cannot place at (${gx},${gz})`);
+        if (price > 0) budgetSystem.sellRefund(price);
+      }
     }
   }
 }

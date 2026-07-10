@@ -148,7 +148,7 @@ export class RelationshipGraphUI {
       g.addEventListener('click', () => {
         const simId = g.dataset.simid;
         const sim = this._game.sims?.find(s => s.id === simId);
-        if (sim) bus.emit('sim:selected', { sim });
+        if (sim) this._game.selectSimByIndex?.(this._game.sims.indexOf(sim));
       });
       g.addEventListener('mouseenter', (e) => this._showTooltip(e, g.dataset.simid));
       g.addEventListener('mouseleave', () => this._hideTooltip());

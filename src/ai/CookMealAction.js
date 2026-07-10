@@ -4,6 +4,7 @@ import { budgetSystem } from '../systems/BudgetSystem.js';
 import { skillSystem }  from '../systems/SkillSystem.js';
 import { pickRecipe }   from '../config/recipes.js';
 import { GameContext }  from '../core/GameContext.js';
+import cfg              from '../config/gameConfig.js';
 
 const MEAL_COST = 15; // § per meal — parity with the old fridge eat
 // Hunger restored by meal quality tier.
@@ -20,7 +21,7 @@ export const QUALITY_SCORE = { poor: 0.25, normal: 0.55, good: 0.8, excellent: 1
  * skilled cook handles food safely. Returns a probability 0..1.
  */
 export function poisoningChance(tier, cookSkill = 0) {
-  const base = { poor: 0.20, normal: 0.06, good: 0.02, excellent: 0 }[tier] ?? 0;
+  const base = cfg.health?.poisoningChance?.[tier] ?? 0;
   return Math.max(0, base * (1 - Math.min(10, cookSkill) / 10));
 }
 

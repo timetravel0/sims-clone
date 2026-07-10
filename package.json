@@ -5,11 +5,15 @@
   "type": "module",
   "scripts": {
     "dev": "vite --host 127.0.0.1 --port 1420",
+    "dev:clean": "npm run stop && npm run dev",
     "app": "node scripts/launch.mjs",
+    "app:clean": "npm run stop && npm run app",
+    "stop": "node scripts/stop-project.mjs",
     "headless": "node scripts/headless.mjs",
     "build": "vite build",
     "preview": "vite preview",
     "test": "vitest run",
+    "test:e2e": "playwright test",
     "lint": "eslint src scripts tests vite.config.js",
     "typecheck": "tsc -p jsconfig.json",
     "check": "npm run lint && npm run typecheck && npm test && npm run build"
@@ -20,6 +24,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^10.0.1",
+    "@playwright/test": "^1.61.1",
     "eslint": "^10.6.0",
     "globals": "^17.7.0",
     "typescript": "^6.0.3",

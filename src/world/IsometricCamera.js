@@ -9,7 +9,8 @@ const ANGLE_STEP   = Math.PI / 2;  // 90° snapped rotation
 export class IsometricCamera {
   constructor(aspect) {
     this._zoom   = ZOOM_DEFAULT;
-    this._angle  = Math.PI / 4;    // initial 45° NW isometric
+    this._angle  = -Math.PI / 4;   // initial 45° from the street side, so the
+                                   // house facade (front door, z<0) faces the player
     this._target = new THREE.Vector3(8, 0, 8);
     this.camera  = new THREE.OrthographicCamera(0, 0, 0, 0, 0.1, 200);
     this._applyAspect(aspect);
@@ -57,6 +58,13 @@ export class IsometricCamera {
 
   rotateLeft()  { this._angle -= ANGLE_STEP; this._reposition(); }
   rotateRight() { this._angle += ANGLE_STEP; this._reposition(); }
+
+  /** Continuous orbit used by pointer dragging (radians). */
+  rotateBy(delta) {
+    if (!Number.isFinite(delta) || delta === 0) return;
+    this._angle = (this._angle + delta) % (Math.PI * 2);
+    this._reposition();
+  }
 
   onWheel(delta) { delta > 0 ? this.zoomOut() : this.zoomIn(); }
 

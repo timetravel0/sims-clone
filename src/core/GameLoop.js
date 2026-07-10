@@ -5,6 +5,11 @@ const TICK_MS = 1000 / UPDATE_RATE;
 // thousands of fixed steps in one frame and hang the browser (spiral of death).
 // We can't simulate a paused tab anyway, so skip the gap and resume.
 const MAX_FRAME_MS = 250;
+// A slow simulation update must not monopolise every following animation
+// frame. Processing the whole capped backlog can create a feedback loop where
+// input events never get a turn. Two fixed updates retain smooth 20 Hz play on
+// healthy frames and bound catch-up work under load.
+const MAX_UPDATES_PER_FRAME = 2;
 
 export class GameLoop {
   constructor({ onUpdate, onRender }) {
@@ -45,9 +50,14 @@ export class GameLoop {
     this._lastTime = now;
     if (!this._paused) {
       this._accumulator += wall * this._speed;
-      while (this._accumulator >= TICK_MS) {
+      let updates = 0;
+      while (this._accumulator >= TICK_MS && updates < MAX_UPDATES_PER_FRAME) {
         this._onUpdate(TICK_MS / 1000);
         this._accumulator -= TICK_MS;
+        updates += 1;
+      }
+      if (updates === MAX_UPDATES_PER_FRAME && this._accumulator >= TICK_MS) {
+        this._accumulator %= TICK_MS;
       }
     }
     this._onRender();
