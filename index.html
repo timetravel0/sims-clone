@@ -73,27 +73,36 @@
 
   <div id="hint">Wheel: zoom &nbsp;|&nbsp; Middle-drag or ⌥/Alt + drag: rotate &nbsp;|&nbsp; Q / E: rotate &nbsp;|&nbsp; Right-click: actions</div>
 
+  <div id="action-queue" aria-label="Action queue"></div>
+
   <div id="toolbar">
-    <button id="btn-pause">⏸ Pause</button>
-    <div class="tb-sep"></div>
-    <button id="btn-1x" class="active">1×</button>
-    <button id="btn-3x">3×</button>
-    <button id="btn-5x">5×</button>
-    <div class="tb-sep"></div>
-    <button id="btn-story">📖 Story</button>
-    <button id="btn-rel">♥ Relations</button>
-    <button id="btn-graph">🕸 Graph</button>
-    <button id="btn-god">⚡ God/Admin</button>
-    <button id="btn-build">🔨 Build</button>
-    <button id="btn-lifecycle">📋 Life</button>
-    <button id="btn-skills">⚙ Skills</button>
-    <button id="btn-party">🎉 Party</button>
-    <button id="btn-lab">🧪 Lab</button>
-    <button id="btn-export-log">📋 Log</button>
-    <button id="btn-save">💾 Save</button>
-    <button id="btn-load">📂 Load</button>
-    <span id="speed-label" style="color:#555;font-size:12px">Speed: 1×</span>
-    <span id="clock">9:00 AM</span>
+    <div class="tb-cluster tb-time">
+      <button id="btn-pause">⏸ Pause</button>
+      <button id="btn-1x" class="active">1×</button>
+      <button id="btn-3x">3×</button>
+      <button id="btn-5x">5×</button>
+      <div class="tb-info">
+        <span id="clock">9:00 AM</span>
+        <span id="hud-funds">§20,000</span>
+      </div>
+      <span id="speed-label">Speed: 1×</span>
+    </div>
+    <div class="tb-cluster tb-modes">
+      <button id="btn-build" class="tb-big">🔨 Build</button>
+      <button id="btn-story">📖 Story</button>
+      <button id="btn-rel">♥ Relations</button>
+      <button id="btn-graph">🕸 Graph</button>
+      <button id="btn-skills">⚙ Skills</button>
+      <button id="btn-lifecycle">📋 Life</button>
+      <button id="btn-party">🎉 Party</button>
+      <button id="btn-god">⚡ God/Admin</button>
+      <button id="btn-lab">🧪 Lab</button>
+      <button id="btn-export-log">📋 Log</button>
+    </div>
+    <div class="tb-cluster tb-files">
+      <button id="btn-save">💾 Save</button>
+      <button id="btn-load">📂 Load</button>
+    </div>
   </div>
 
   <script type="importmap">

@@ -8,6 +8,7 @@ import { EmotionBadge }      from './EmotionBadge.js';
 import { MoodRing }          from './MoodRing.js';
 import { EmotionTooltip }    from './EmotionTooltip.js';
 import { MemoryLog }         from './MemoryLog.js';
+import { ActionQueueHUD }    from './ActionQueueHUD.js';
 import { bus }               from '../core/EventBus.js';
 
 export class UIManager {
@@ -26,6 +27,7 @@ export class UIManager {
     this._moodRing       = new MoodRing(sims, camera, renderer);
     this._emotionTooltip = new EmotionTooltip(sims);
     this._memoryLog      = new MemoryLog();
+    this._actionQueue    = new ActionQueueHUD();
 
     // Bind tooltip hover listeners after one frame (badges are in DOM)
     requestAnimationFrame(() => this._emotionTooltip.bindBadges());

@@ -59,6 +59,23 @@ export async function setMaxSpeed(page) {
   await page.locator('#btn-5x').click();
 }
 
+/**
+ * Hides the floating overlay panels (story feed, life-events log) that sit
+ * over the canvas. Canvas-interaction tests project world tiles to viewport
+ * pixels — a DOM panel over that pixel would swallow the click before it
+ * reaches the canvas.
+ */
+export async function clearCanvasOverlays(page) {
+  const story = page.locator('#story-panel');
+  if (await story.isVisible().catch(() => false)) {
+    await page.locator('#btn-story-close').click();
+  }
+  await page.evaluate(() => {
+    const ml = document.getElementById('memory-log');
+    if (ml) ml.style.display = 'none';
+  });
+}
+
 /** Regex for the exact bug class found via manual play this session: raw internal
  * ids (`p_<uuid>` / `sim_<n>`) leaking into player-facing text instead of a name. */
 export const RAW_ID_PATTERN = /\b(p_[0-9a-f-]{8,}|sim_\d+)\b/i;

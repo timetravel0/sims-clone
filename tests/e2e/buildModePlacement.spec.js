@@ -1,9 +1,10 @@
 import { test, expect } from '@playwright/test';
-import { bootNewGame, hasUndefinedText } from './helpers.js';
+import { bootNewGame, hasUndefinedText, clearCanvasOverlays } from './helpers.js';
 
 test.describe('build mode (real browser, real canvas interaction)', () => {
   test('catalog renders every object with a real name (smoke test)', async ({ page }) => {
     await bootNewGame(page);
+    await clearCanvasOverlays(page);
     await page.locator('#btn-build').click();
     await page.locator('#build-panel').waitFor({ state: 'visible', timeout: 10000 });
 
@@ -22,6 +23,7 @@ test.describe('build mode (real browser, real canvas interaction)', () => {
   // price before placing, mirroring the wall/door cost pattern.
   test('placing a furniture item debits its configured price from household funds', async ({ page }) => {
     await bootNewGame(page);
+    await clearCanvasOverlays(page);
     await page.locator('#btn-build').click();
     await page.locator('#build-panel').waitFor({ state: 'visible', timeout: 10000 });
 

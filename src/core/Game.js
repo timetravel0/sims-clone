@@ -766,7 +766,12 @@ export class Game {
       q('bt-rooms')?.classList.toggle('active');
     });
     const fundsEl = q('bt-funds');
-    const renderFunds = v => { if (fundsEl) fundsEl.textContent = '§' + Math.round(v).toLocaleString(); };
+    const hudFundsEl = q('hud-funds');   // always-visible § readout in the HUD bar
+    const renderFunds = v => {
+      const text = '§' + Math.round(v).toLocaleString();
+      if (fundsEl) fundsEl.textContent = text;
+      if (hudFundsEl) hudFundsEl.textContent = text;
+    };
     renderFunds(this.budgetSystem.funds);
     this._listen('budget:changed', ({ next }) => renderFunds(next));
 

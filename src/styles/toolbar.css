@@ -1,16 +1,88 @@
-/* toolbar.css — bottom toolbar and its clock. */
+/* toolbar.css — The Sims-style bottom HUD bar: bevelled navy panel with a
+   time/speed cluster, mode buttons, and the household funds readout. */
+
 #toolbar {
   position:fixed; bottom:0; left:0; right:0; z-index:50;
-  display:flex; align-items:center; gap:8px; padding:7px 14px;
-  background:rgba(14,13,11,0.92); backdrop-filter:blur(10px);
-  border-top:1px solid rgba(255,255,255,0.07);
+  display:flex; align-items:center; justify-content:center; gap:22px;
+  padding:8px 16px 9px;
+  background:linear-gradient(180deg,#2a3d5e 0%,#1b2a45 45%,#121d33 100%);
+  border-top:2px solid #55719f;
+  box-shadow:0 -1px 0 #0a1120, inset 0 1px 0 rgba(255,255,255,.14),
+             0 -6px 18px rgba(0,0,0,.45);
 }
+
+.tb-cluster {
+  display:flex; align-items:center; gap:6px;
+  padding:4px 10px;
+  background:linear-gradient(180deg,rgba(9,15,28,.55),rgba(9,15,28,.30));
+  border:1px solid rgba(120,150,200,.28);
+  border-radius:12px;
+  box-shadow:inset 0 2px 5px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.05);
+}
+
 #toolbar button {
-  background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12);
-  color:#ccc; border-radius:6px; padding:4px 10px; cursor:pointer;
-  font-size:12px; transition:background .15s;
+  background:linear-gradient(180deg,#3d5378 0%,#28395a 55%,#1e2c48 100%);
+  border:1px solid #506b9a;
+  border-bottom-color:#16223a;
+  color:#dbe6f7; border-radius:9px; padding:5px 11px; cursor:pointer;
+  font-size:12px; font-weight:600; letter-spacing:.01em;
+  text-shadow:0 1px 1px rgba(0,0,0,.5);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 2px 3px rgba(0,0,0,.35);
+  transition:filter .12s, transform .05s;
 }
-#toolbar button:hover  { background:rgba(255,255,255,0.15); }
-#toolbar button.active { background:#01696f; color:#fff; border-color:#01696f; }
+#toolbar button:hover  { filter:brightness(1.22); }
+#toolbar button:active { transform:translateY(1px); }
+#toolbar button.active {
+  background:linear-gradient(180deg,#31c4a9 0%,#149a86 60%,#0d7a6b 100%);
+  border-color:#5fe3c8; border-bottom-color:#0a5d52; color:#fff;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 0 10px rgba(47,214,181,.45);
+}
+#toolbar .tb-big {
+  font-size:13px; padding:7px 15px; border-radius:11px;
+  background:linear-gradient(180deg,#c98f3d 0%,#a06a24 55%,#7d521b 100%);
+  border-color:#e8b96a; border-bottom-color:#5c3c12; color:#fff7e8;
+}
+#toolbar .tb-big:hover { filter:brightness(1.15); }
+#toolbar .tb-big.active {
+  background:linear-gradient(180deg,#ffc45e 0%,#d99b33 60%,#b57e23 100%);
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 0 12px rgba(255,196,94,.5);
+}
+
+.tb-info {
+  display:flex; flex-direction:column; align-items:flex-end; gap:1px;
+  padding:2px 10px; margin-left:4px;
+  background:rgba(5,10,20,.65);
+  border:1px solid rgba(120,150,200,.3); border-radius:8px;
+  box-shadow:inset 0 2px 4px rgba(0,0,0,.55);
+}
+#clock {
+  font-size:13px; font-weight:800; color:#ffd580; letter-spacing:.03em;
+  text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+#hud-funds {
+  font-size:12px; font-weight:800; color:#7ae582;
+  text-shadow:0 1px 2px rgba(0,0,0,.6);
+}
+#speed-label { color:#6d81a3; font-size:10px; margin-left:2px; }
+
 .tb-sep { width:1px; height:18px; background:rgba(255,255,255,0.1); margin:0 2px; }
-#clock  { margin-left:auto; font-size:12px; font-weight:600; color:#ffd580; min-width:60px; text-align:right; }
+
+/* ── Action queue (The Sims-style, top-left) ─────────────── */
+#action-queue {
+  position:fixed; top:14px; left:14px; z-index:55;
+  display:flex; gap:6px; pointer-events:none;
+}
+.aq-chip {
+  width:40px; height:40px; border-radius:10px;
+  display:flex; align-items:center; justify-content:center;
+  font-size:20px;
+  background:linear-gradient(180deg,#33486e 0%,#1e2c48 100%);
+  border:2px solid #55719f; border-bottom-color:#16223a;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.2), 0 2px 5px rgba(0,0,0,.45);
+  opacity:.72;
+}
+.aq-chip.aq-now {
+  width:48px; height:48px; font-size:25px; opacity:1;
+  border-color:#5fe3c8;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 0 10px rgba(47,214,181,.5);
+}

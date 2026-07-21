@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { bootNewGame, collectErrors, sweepVisibleText } from './helpers.js';
+import { bootNewGame, collectErrors, sweepVisibleText, clearCanvasOverlays } from './helpers.js';
 
 // The right-click context menu is pure canvas raycasting (src/ui/ContextMenu.js)
 // — no DOM trigger exists, so this is only testable by projecting a sim's
@@ -14,6 +14,7 @@ test.describe('canvas context menu (real raycast)', () => {
     // Two sims: the actor (selected) and a second household member to
     // right-click — a single-sim household has no social target on the lot.
     await bootNewGame(page, { sims: 2 });
+    await clearCanvasOverlays(page);
     await page.locator('#btn-pause').click();
 
     // Actor = selected sim (boot selects sims[0]); target = another sim.

@@ -149,14 +149,15 @@ export class MemoryLog {
     s.textContent = `
       #memory-log {
         position: fixed;
-        bottom: 140px;
+        top: 64px;              /* top-right: the needs panel now owns bottom-right */
         right: 12px;
         width: 240px;
         max-height: 220px;
-        background: rgba(10,10,16,0.82);
-        border: 1px solid rgba(255,255,255,0.1);
-        border-radius: 10px;
-        z-index: 110;
+        background: linear-gradient(180deg,#26385a 0%,#182643 55%,#111c33 100%);
+        border: 1px solid #55719f;
+        border-bottom-color: #0d1526;
+        border-radius: 13px;
+        z-index: 60;
         font-family: system-ui, sans-serif;
         font-size: 10px;
         backdrop-filter: blur(6px);

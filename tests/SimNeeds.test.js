@@ -1,14 +1,26 @@
-import { describe, it, expect, beforeEach } from 'vitest';
+import { describe, it, expect, beforeEach, afterAll } from 'vitest';
 import { SimNeeds } from '../src/entities/SimNeeds.js';
+import cfg from '../src/config/gameConfig.js';
 
 const neutralPersonality = {
   neurotic: 0, playful: 0, outgoing: 0, nice: 0, ambitious: 0,
 };
 
+// Decay math is calibrated against the 1440-unit reference day (dayNorm =
+// 1440 / dayDurationSec in SimNeeds.update). dayDurationSec is a live,
+// user-tunable value in gameConfig.json — a short day makes update(100)
+// floor multiple needs at 0 and turns relative-decay assertions into 0 < 0.
+// Pin the reference day so these tests check the formula, not the tuning.
+const originalDayDuration = cfg.time?.dayDurationSec;
+
 describe('SimNeeds', () => {
   let needs;
   beforeEach(() => {
+    cfg.time = { ...(cfg.time ?? {}), dayDurationSec: 1440 };
     needs = new SimNeeds(neutralPersonality);
+  });
+  afterAll(() => {
+    cfg.time = { ...(cfg.time ?? {}), dayDurationSec: originalDayDuration };
   });
 
   it('initialises all needs at 100', () => {
