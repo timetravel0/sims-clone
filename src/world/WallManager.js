@@ -31,8 +31,13 @@ function edgeKey(x1, z1, x2, z2) {
 function edgeMidAndRot(x1, z1, x2, z2) {
   const mx = (x1 + x2) / 2;
   const mz = (z1 + z2) / 2;
-  // Horizontal wall (same Z) → no rotation; Vertical wall (same X) → rotate 90°
-  const rotY = (z1 === z2) ? 0 : Math.PI / 2;
+  // The slab (1 wide along x, thin along z) has to lie in the plane that
+  // *separates* the two tiles, which is perpendicular to the line joining them:
+  // tiles side by side in x (same z) are divided by a wall running along z, so
+  // that case is the one that needs the 90° turn. Having this backwards drew
+  // every wall and door across its own opening, turning wall runs into rows of
+  // detached panels sticking out at right angles to the room they enclose.
+  const rotY = (z1 === z2) ? Math.PI / 2 : 0;
   return { mx, mz, rotY };
 }
 
@@ -95,8 +100,13 @@ export class WallManager {
     const entry = this._edges.get(key);
     if (!entry) return false;
     this._scene.remove(entry.mesh);
-    entry.mesh.geometry.dispose();
-    entry.mesh.material.dispose();
+    // Walls are Meshes, doors are Groups. Dispose both safely; the previous
+    // direct geometry access crashed when restore() cleared a door.
+    entry.mesh.traverse?.(part => {
+      part.geometry?.dispose?.();
+      const materials = Array.isArray(part.material) ? part.material : [part.material];
+      for (const material of materials) material?.dispose?.();
+    });
     this._edges.delete(key);
     // Unblock edge in tileMap
     const [a, b] = key.split(':').map(p => p.split(',').map(Number));
@@ -112,10 +122,17 @@ export class WallManager {
 
     let geo, mat, mesh;
     if (type === 'wall') {
+      // Slight per-edge tonal variation (seeded by position) so long wall runs
+      // read as plastered segments rather than one uniform slab.
+      const tint = 0.96 + ((x1 * 7 + z1 * 13 + x2 * 3 + z2 * 5) % 4) * 0.027;
       geo  = new THREE.BoxGeometry(1.0, WALL_H, WALL_T);
       mat  = new THREE.MeshLambertMaterial({
-        color, transparent: true, opacity: 0.44, depthWrite: false,
-        side: THREE.DoubleSide,
+        color: new THREE.Color(color).multiplyScalar(tint),
+        transparent: true, opacity: 0.44, depthWrite: false,
+        // Single-sided for the same reason as the perimeter walls in World.js:
+        // a closed slab never shows its back faces, and shading them twice was
+        // the single biggest item in the render pass.
+        side: THREE.FrontSide,
       });
       mesh = new THREE.Mesh(geo, mat);
     } else {

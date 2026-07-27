@@ -7,7 +7,7 @@ import { FurnitureMeshFactory } from '../src/entities/FurnitureMeshFactory.js';
 
 const CATALOG = ['bed','fridge','toilet','couch','tv','shower','bookshelf','desk',
   'piano','treadmill','workbench','counter','stove','sink','dining_table','bar',
-  'chess','lamp','phone','fire_pit','hot_tub'];
+  'chess','lamp','floor_lamp','ceiling_lamp','wall_sconce','phone','fire_pit','hot_tub'];
 
 describe('FurnitureMeshFactory shapes', () => {
   it('every catalog object has its own multi-part mesh (not the cube)', () => {

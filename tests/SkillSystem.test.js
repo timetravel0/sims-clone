@@ -47,7 +47,7 @@ describe('SkillSystem', () => {
     bus.on('skill:levelUp', e => events.push(e));
     sys.gain(sim, 'fitness', 1);
     expect(events.length).toBeGreaterThan(0);
-    expect(events[0].skill).toBe('fitness');
+    expect(events[0]).toMatchObject({ simId: sim.id, skill: 'fitness' });
   });
 
   it('does not re-emit the same level after decay', () => {

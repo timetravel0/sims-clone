@@ -62,7 +62,6 @@ export class ContextualNoise {
     this._getMood    = getMood;
     this._getEmotion = getEmotion;
     this._nightOwl   = neurotic > 0.4;
-    this._frame      = 0;
   }
 
   /**
@@ -72,14 +71,16 @@ export class ContextualNoise {
    * @param {number} noiseMagnitude  — max noise contribution (default 4.0)
    */
   sample(affordance, noiseMagnitude = 4.0) {
-    this._frame++;
     const hour      = this._getClock()?.hour ?? 12;
     const moodTier  = this._getMood() ?? 'neutral';
     const isSocial  = affordance?.targetType === 'sim';
 
-    // Base pseudo-random value (0–1) seeded by sim + affordance key + frame
+    // Stable within a 15-minute context bucket and independent of catalogue
+    // enumeration order.
     const affordKey = `${affordance?.verb}:${affordance?.target?.id ?? 'obj'}`;
-    const raw       = this._noise(this._seed, this._hashStr(affordKey), this._frame);
+    const timeBucket = Math.floor(Number(hour) * 4);
+    const contextKey = `${timeBucket}:${moodTier}:${this._getEmotion?.() ?? ''}`;
+    const raw = this._noise(this._seed, this._hashStr(affordKey), this._hashStr(contextKey));
 
     // Circadian modulation — neurotic Sims use a night-owl curve
     const curve     = this._nightOwl ? HOUR_SOCIAL_CURVE_NEUROTIC : HOUR_SOCIAL_CURVE;
@@ -114,5 +115,5 @@ export class ContextualNoise {
     return hash >>> 0;
   }
 
-  resetFrame() { this._frame = 0; }
+  resetFrame() {}
 }

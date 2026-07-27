@@ -59,6 +59,9 @@ export class CataloguePanel {
   isOpen(){ return this._el?.style.display === 'flex'; }
   toggle(){ this.isOpen() ? this.close() : this.open(); }
 
+  /** Catalogue definitions carry `price`; custom objects carry `cost`. */
+  static priceOf(item) { return item?.cost ?? item?.price ?? 0; }
+
   _render() {
     if (!this._el) return;
     const funds    = budgetSystem.funds;
@@ -72,13 +75,13 @@ export class CataloguePanel {
     let content = '';
     if (this._tab === 'furniture') {
       content = `<div class="cat-grid">${items.map(item => {
-        const affordable = funds >= (item.cost ?? 0);
+        const affordable = funds >= CataloguePanel.priceOf(item);
         const flashing   = this._flash.has(item.id);
         return `
           <div class="cat-card${affordable ? '' : ' unaffordable'}${flashing ? ' flash-red' : ''}" data-id="${item.id}">
             <div class="cat-icon">${item.icon ?? '📦'}</div>
             <div class="cat-name">${item.label ?? item.id}</div>
-            <div class="cat-cost ${affordable ? '' : 'cant-afford'}">§${(item.cost ?? 0).toLocaleString()}</div>
+            <div class="cat-cost ${affordable ? '' : 'cant-afford'}">§${CataloguePanel.priceOf(item).toLocaleString()}</div>
           </div>`;
       }).join('')}</div>`;
     } else if (this._tab === 'walls') {
@@ -126,7 +129,7 @@ export class CataloguePanel {
     this._el?.querySelectorAll('.cat-card').forEach(card => {
       const item = ObjectRegistry.get?.(card.dataset.id);
       if (!item) return;
-      const ok = budgetSystem.funds >= (item.cost ?? 0);
+      const ok = budgetSystem.funds >= CataloguePanel.priceOf(item);
       card.classList.toggle('unaffordable', !ok);
       card.querySelector('.cat-cost')?.classList.toggle('cant-afford', !ok);
     });
@@ -136,7 +139,7 @@ export class CataloguePanel {
     if (this._tab === 'furniture') {
       const item = ObjectRegistry.get?.(id);
       if (!item) return;
-      if (!budgetSystem.debit(item.cost ?? 0, 'furniture', item)) return;
+      if (!budgetSystem.debit(CataloguePanel.priceOf(item), 'furniture', item)) return;
       this._game.buildMode?.setActive(true);
       this._game.buildMode?.selectCatalogItem(item);
       this._bw?.setTool('furniture');

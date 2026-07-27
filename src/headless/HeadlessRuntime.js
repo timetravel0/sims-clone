@@ -2,11 +2,6 @@ import * as THREE from 'three';
 import cfg from '../config/gameConfig.js';
 import { World } from '../world/World.js';
 
-// The headless harness keeps its documented invariant of 1 tick = 1 game-minute
-// (20 sub-steps × 0.05 == 1.0 scaled ÷ 1440 = one game-minute). The live game now
-// defaults the day to 86400s (real-time at 1×); pin it back to 1440 here so
-// headless clock progression — and every cadence derived from it — is unchanged.
-cfg.time = { ...(cfg.time ?? {}), dayDurationSec: 1440 };
 import { Sim } from '../entities/Sim.js';
 import { bus } from '../core/EventBus.js';
 import { memorySystem } from '../systems/MemorySystem.js';
@@ -32,6 +27,7 @@ import { DayNightCycle } from '../world/DayNightCycle.js';
 import { WallManager } from '../world/WallManager.js';
 import { RoomDetector } from '../world/RoomDetector.js';
 import { SIM_DEFS, STARTER_CAREERS } from '../config/defaultPopulation.js';
+import { DEFAULT_HOUSE_ROOMS, DEFAULT_HOUSE_WALLS } from '../config/defaultScenario.js';
 import { ObjectRegistry } from '../systems/ObjectRegistry.js';
 import { GameContext }    from '../core/GameContext.js';
 import { LayoutPlanner }  from '../world/LayoutPlanner.js';
@@ -55,6 +51,7 @@ const SUBSTEPS   = Math.round(1 / SUBSTEP_DT);  // 20 frames == 1 game-minute at
 
 const HEADLESS_METRIC_EVENTS = [
   'skill:levelUp',
+  'career:jobFound',
   'career:promoted',
   'career:switched',
   'career:salary',
@@ -69,6 +66,14 @@ const HEADLESS_METRIC_EVENTS = [
   'health:treated',
   'story:entry',
   'household:crafted',
+  'household:taskAssigned',
+  'household:taskStarted',
+  'household:taskCompleted',
+  'household:taskOverdue',
+  'household:taskBlocked',
+  'household:taskReassigned',
+  'household:objectBroken',
+  'household:objectRepaired',
 ];
 
 function ensureHeadlessGlobals(game) {
@@ -78,9 +83,38 @@ function ensureHeadlessGlobals(game) {
   globalThis.document ??= { getElementById: () => null };
 }
 
+/** A game-minute is 1/1440 of a day, whatever a day is worth in scaled seconds. */
+const GAME_MINUTES_PER_DAY = 1440;
+
 export class HeadlessRuntime {
-  constructor({ household = SIM_DEFS, speed = 1, seed = null } = {}) {
+  /**
+   * @param {object} [opts]
+   * @param {number} [opts.speed]           simulation speed; defaults to the
+   *        value the browser boots with (`cfg.time.defaultSpeed`)
+   * @param {number} [opts.dayDurationSec]  scaled seconds per game-day; defaults
+   *        to the live config, i.e. what the game actually runs
+   * @param {boolean} [opts.legacyCadence]  pin the harness's historic 1440s day
+   *        at speed 1. That regime gives the AI ~28800 decisions per game-day
+   *        against the browser's ~67, so it is the *fine-grained* case, not the
+   *        shipped one — opt in deliberately, never by accident.
+   *
+   * Day length is global state (DayNightCycle reads `cfg.time` directly), so it
+   * is applied here and restored in `dispose()`. It used to be overwritten at
+   * module import, which silently retuned the whole process — including any
+   * Vitest file that merely imported this class.
+   */
+  constructor({
+    household = SIM_DEFS, seed = null,
+    speed = cfg.time?.defaultSpeed ?? 1,
+    dayDurationSec = cfg.time?.dayDurationSec ?? 1440,
+    legacyCadence = false,
+  } = {}) {
+    if (legacyCadence) { speed = 1; dayDurationSec = 1440; }
     this.seed = seed;
+    this._prevDayDurationSec = cfg.time?.dayDurationSec;
+    cfg.time = { ...(cfg.time ?? {}), dayDurationSec };
+    this._dayDurationSec = dayDurationSec;
+    this._stepPending = 0;
     this.clock = { hour: 8, speed, paused: false, day: 0, weekday: 0 };
     this.tick = 0;
     this.simulationTimeSeconds = 0;
@@ -105,7 +139,9 @@ export class HeadlessRuntime {
     this.dayNight = new DayNightCycle(this._scene);
     this.wallManager = new WallManager(this._scene, this.world.tilemap);
     this.world.wallManager = this.wallManager;
-    this.roomDetector = new RoomDetector(this.world.tilemap, this.wallManager);
+    this.wallManager.restore(DEFAULT_HOUSE_WALLS);
+    this.roomDetector = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
+    this.roomDetector.analyse();
 
     for (const def of household) {
       const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
@@ -144,13 +180,39 @@ export class HeadlessRuntime {
     for (const sim of this.sims) skillSystem.register(sim);
   }
 
+  /**
+   * Advances `gameSeconds` of simulated time using the browser's cadence.
+   *
+   * GameLoop drains real time in fixed 50ms chunks and `Game._update` multiplies
+   * by `clock.speed`, so one update always advances `0.05 * speed` scaled
+   * seconds — the AI therefore gets *fewer* decisions per game-day the faster
+   * the game runs. Stepping the harness at a fixed 0.05 regardless of speed made
+   * it 430x finer than the shipped default and hid every behaviour that only
+   * breaks at coarse steps. The fractional remainder is carried, exactly as
+   * GameLoop's accumulator does.
+   *
+   * @param {number} gameSeconds scaled seconds to advance
+   */
+  advance(gameSeconds) {
+    const step = SUBSTEP_DT * (this.clock.speed || 1);
+    this._stepPending += gameSeconds;
+    let guard = 0;
+    while (this._stepPending >= step && guard++ < 1e6) {
+      this.update(SUBSTEP_DT);
+      this._stepPending -= step;
+    }
+  }
+
+  /** Scaled seconds in one game-minute at the configured day length. */
+  get gameMinuteSeconds() { return this._dayDurationSec / GAME_MINUTES_PER_DAY; }
+
   run({ ticks = 2000, snapshotEvery = 100 } = {}) {
-    // `ticks` counts game-minutes (external semantics unchanged). Each is advanced
-    // through SUBSTEPS browser-sized frames so movement/brain behave faithfully.
+    // `ticks` counts game-minutes (external semantics unchanged); how many
+    // updates that costs now follows the configured speed, as in the browser.
     this._locationTime = {};
     for (let i = 0; i < ticks; i++) {
       this.tick += 1;
-      for (let s = 0; s < SUBSTEPS; s++) this.update(SUBSTEP_DT);
+      this.advance(this.gameMinuteSeconds);
       for (const sim of this.sims) {
         if (sim._isVisitor) continue;
         const mode = describeLocation(sim, { roomDetector: this.roomDetector, world: this.world }).mode;
@@ -193,6 +255,7 @@ export class HeadlessRuntime {
     const i = this.sims.indexOf(sim);
     if (i < 0) return;
     this.sims.splice(i, 1);
+    sim.brain?.destroy?.();
     this._scene.remove(sim.mesh);
     this.world.releaseCellFor(sim.id);
     bus.emit('sim:despawned', { simId: sim.id });
@@ -253,6 +316,29 @@ export class HeadlessRuntime {
       const k = e.intervention ?? 'unknown';
       m[k] = (m[k] ?? 0) + 1; return m;
     }, {});
+    const householdTasksAssigned = events.filter(e => e.type === 'household:taskAssigned').length;
+    const householdTasksCompleted = events.filter(e => e.type === 'household:taskCompleted').length;
+    const householdTasksOverdue = events.filter(e => e.type === 'household:taskOverdue').length;
+    const householdTasksBlocked = events.filter(e => e.type === 'household:taskBlocked').length;
+    const objectsBroken = events.filter(e => e.type === 'household:objectBroken').length;
+    const objectsRepaired = events.filter(e => e.type === 'household:objectRepaired').length;
+    const actionFailures = events.filter(e => e.type === 'sim:actionFailed').length;
+    const actionCancellations = events.filter(e => e.type === 'sim:actionCancelled').length;
+    const waitEnded = events.filter(e => e.type === 'resource:waitEnded');
+    const resourceWaits = events.filter(e => e.type === 'resource:waitStarted').length;
+    const averageResourceWait = waitEnded.length
+      ? +(waitEnded.reduce((sum, event) => sum + Number(event.waited ?? 0), 0) / waitEnded.length).toFixed(2)
+      : 0;
+    const goalsCreated = events.filter(e => e.type === 'goal:created').length;
+    const goalsCompleted = events.filter(e => e.type === 'goal:completed').length;
+    const goalsFailed = events.filter(e => e.type === 'goal:failed').length;
+    const householdTaskCompletionsByType = events
+      .filter(e => e.type === 'household:taskCompleted')
+      .reduce((counts, event) => {
+        const key = event.taskType ?? 'unknown';
+        counts[key] = (counts[key] ?? 0) + 1;
+        return counts;
+      }, {});
     const treatedEvents = events.filter(e => e.type === 'health:treated');
     const treatments = treatedEvents.length;
     const treatmentSpend = treatedEvents.reduce((a, e) => a + (e.cost ?? 0), 0);
@@ -286,6 +372,22 @@ export class HeadlessRuntime {
       roomsBuilt,
       householdPlans,
       planByType,
+      householdTasksAssigned,
+      householdTasksCompleted,
+      householdTasksOverdue,
+      householdTasksBlocked,
+      householdTaskCompletionsByType,
+      objectsBroken,
+      objectsRepaired,
+      brokenObjects: (this.world?.furniture ?? []).filter(item => item.broken).length,
+      actionFailures,
+      actionCancellations,
+      resourceWaits,
+      averageResourceWait,
+      goalsCreated,
+      goalsCompleted,
+      goalsFailed,
+      budgetTransactions: this.budgetSystem?.ledger?.length ?? 0,
       treatments,
       treatmentSpend,
       locationTime,
@@ -300,6 +402,9 @@ export class HeadlessRuntime {
   }
 
   dispose() {
+    if (this._prevDayDurationSec !== undefined) {
+      cfg.time = { ...(cfg.time ?? {}), dayDurationSec: this._prevDayDurationSec };
+    }
     for (const off of this._unsubscribers) off?.();
     this._unsubscribers = [];
     this.romanceSystem?.dispose?.();

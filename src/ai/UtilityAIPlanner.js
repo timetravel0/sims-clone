@@ -1,4 +1,4 @@
-import { WalkToAction, UseObjectAction } from './Action.js';
+import { WalkToAction, UseObjectAction, findReachableInteractionCell } from './Action.js';
 import { CookMealAction }                from './CookMealAction.js';
 import { SocialAction }                  from './SocialAction.js';
 import { socialManager }                 from '../systems/SocialManager.js';
@@ -55,8 +55,17 @@ export class UtilityAIPlanner {
       if (r <= 0) { chosen = pool[i]; break; }
     }
 
-    this.lastDecision = chosen;
-    return this._actionsFor(chosen);
+    // A high-scoring candidate can still become unreachable between scoring
+    // and execution. Fall through to the remaining ranked candidates instead
+    // of returning an empty plan and repeating the same choice next frame.
+    const attempts = [chosen, ...affordances.filter(a => a !== chosen)];
+    for (const candidate of attempts) {
+      const actions = this._actionsFor(candidate);
+      if (actions.length === 0) continue;
+      this.lastDecision = candidate;
+      return actions;
+    }
+    return [];
   }
 
   _collectAffordances() {
@@ -77,7 +86,8 @@ export class UtilityAIPlanner {
   _socialAffordances(target) {
     const dyn   = GameContext.socialDynamics;
     const actor = this._sim;
-    if (target._atWork) return [];
+    if (target._atWork || target._outing || target._socialEngagedWith) return [];
+    if ((actor.brain?._socialCooldown ?? 0) > 0) return [];
     if (actor.needs.get('energy') < SOCIAL_ENERGY_MIN) return [];
     if (!dyn) return this._legacySocialAffordances(target);
 
@@ -223,8 +233,15 @@ export class UtilityAIPlanner {
     const sched = this._brain?._scheduleSuggestion;
     if (sched) {
       if (sched.type === 'furniture' && affordance.target?.id === sched.id) score += sched.bonus;
-      if (sched.type === 'social'    && affordance.targetType === 'sim')    score += sched.bonus;
+      if (sched.type === 'social' && affordance.targetType === 'sim') {
+        const isHousemate = GameContext.population
+          ?.isHouseholdMember?.(affordance.target?.id) ?? !affordance.target?._isVisitor;
+        if (sched.householdOnly && !isHousemate) score -= 100;
+        else score += sched.bonus + (sched.householdOnly ? 6 : 0);
+      }
     }
+
+    score += GameContext.game?.householdPlanner?.scoreAffordance?.(this._sim, affordance) ?? 0;
 
     if (this._brain?.ctxNoise) {
       score += this._brain.ctxNoise.sample(affordance, cfg.ai.noiseAmplitude);
@@ -248,8 +265,12 @@ export class UtilityAIPlanner {
 
   _actionsFor(affordance) {
     if (affordance.targetType === 'sim') {
+      const target = affordance.target;
+      if (target?._socialEngagedWith) return [];
+      if (target?._socialReservedBy && target._socialReservedBy !== this._sim.id) return [];
+      if (!findReachableInteractionCell(this._sim, this._sim._world, target.gx, target.gz)) return [];
       const type = affordance.verb === 'greet' ? 'chat' : affordance.verb;
-      return [new SocialAction(this._sim, affordance.target, this._sim._world, type, affordance)];
+      return [new SocialAction(this._sim, target, this._sim._world, type, affordance)];
     }
     const furniture = affordance.target;
     if (!this._sim._world.reserveFurniture(furniture, this._sim)) return [];
@@ -257,10 +278,14 @@ export class UtilityAIPlanner {
     if ((affordance.utility?.hunger ?? 0) > 0) {
       return [new CookMealAction(this._sim, this._sim._world, furniture)];
     }
-    const targetGz = furniture.gz + 1 < this._sim._world.tilemap.height
-      ? furniture.gz + 1 : furniture.gz - 1;
+    const spot = findReachableInteractionCell(
+      this._sim, this._sim._world, furniture.gx, furniture.gz);
+    if (!spot) {
+      this._sim._world.releaseFurniture(furniture, this._sim);
+      return [];
+    }
     return [
-      new WalkToAction(this._sim, this._sim._world, furniture.gx, targetGz),
+      new WalkToAction(this._sim, this._sim._world, spot.x, spot.z, { exact: true }),
       new UseObjectAction(this._sim, furniture, affordance.duration ?? 5, affordance),
     ];
   }

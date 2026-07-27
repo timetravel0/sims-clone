@@ -1,4 +1,4 @@
-import { Action, WalkToAction } from './Action.js';
+import { Action, WalkToAction, findReachableInteractionCell } from './Action.js';
 import { bus }          from '../core/EventBus.js';
 import { budgetSystem } from '../systems/BudgetSystem.js';
 import { skillSystem }  from '../systems/SkillSystem.js';
@@ -40,12 +40,10 @@ export function updateNutrition(sim, qualityScore) {
  *
  *   fridge (ingredients) → counter (prep) → stove/oven (cook) → table → eat
  *
- * Robust by design: each leg is optional and a failed walk (no path) just skips
- * that station — hunger is always restored at the end, so a bare or crowded lot
- * never causes starvation. Missing appliances lower meal quality (raw = poor);
- * eating without a table costs comfort. Quality scales with cooking skill and
- * can cause food poisoning when poor. A served meal feeds other present, hungry
- * household members (group meal).
+ * The fridge leg is mandatory and must be reached. Prep/cook/table stations are
+ * optional, but only contribute to quality and comfort when the Sim actually
+ * reaches them. This preserves the bare-lot fallback without allowing meals to
+ * complete through walls. A served meal feeds nearby hungry household members.
  */
 export class CookMealAction extends Action {
   constructor(sim, world, fridge = null) {
@@ -56,6 +54,26 @@ export class CookMealAction extends Action {
   }
 
   enter() {
+    if (!this._fridge || this._fridge.broken ||
+        !findReachableInteractionCell(this._sim, this._world, this._fridge.gx, this._fridge.gz)) {
+      const reason = !this._fridge
+        ? 'no_food_source'
+        : this._fridge.broken
+          ? 'food_source_broken'
+          : 'fridge_unreachable';
+      bus.emit('food:eatAborted', {
+        simId: this._sim.id, simName: this._sim.name,
+        reason,
+        hunger: this._sim.needs?.get?.('hunger') ?? -1,
+        budget: budgetSystem.funds,
+      });
+      this.fail(reason);
+      return;
+    }
+    if (!this._world.reserveFurniture(this._fridge, this._sim)) {
+      this.fail('fridge_busy');
+      return;
+    }
     if (!budgetSystem.debit(MEAL_COST, 'meal', { simId: this._sim.id, simName: this._sim.name })) {
       bus.emit('food:eatAborted', {
         simId: this._sim.id, simName: this._sim.name,
@@ -63,39 +81,57 @@ export class CookMealAction extends Action {
         hunger: this._sim.needs?.get?.('hunger') ?? -1,
         budget: budgetSystem.funds,
       });
-      this.done = true;
+      this.fail('budget_insufficient');
       return;
     }
 
+    this._needsBefore = this._sim.needs.getAll?.() ?? {};
     const f = this._world.furniture;
-    this._prep      = f.find(o => o.functionTags?.includes('prep'));
-    this._appliance = f.find(o => o.functionTags?.includes('cook') && o.id !== 'fridge');
-    this._table     = f.find(o => o.functionTags?.includes('eat') && o.id !== 'fridge');
+    this._prep      = f.find(o => !o.broken && o.functionTags?.includes('prep'));
+    this._appliance = f.find(o => !o.broken && o.functionTags?.includes('cook') && o.id !== 'fridge');
+    this._table     = f.find(o => !o.broken && o.functionTags?.includes('eat') && o.id !== 'fridge');
     this._cookSkill = skillSystem.getLevel?.(this._sim, 'cooking') ?? 0;
     this._recipe    = pickRecipe(this._cookSkill);
 
     // Build the leg sequence from whatever stations exist. The final 'eat' leg
     // happens at the table when present, otherwise wherever the Sim ended up.
     this._steps = [];
-    if (this._fridge)    this._steps.push({ f: this._fridge,    dwell: 2 });
-    if (this._prep)      this._steps.push({ f: this._prep,      dwell: 3 });
-    if (this._appliance) this._steps.push({ f: this._appliance, dwell: 4 });
-    if (this._table)     this._steps.push({ f: this._table,     dwell: 0 });
+    if (this._fridge)    this._steps.push({ f: this._fridge,    dwell: 2, role: 'fridge', required: true });
+    if (this._prep)      this._steps.push({ f: this._prep,      dwell: 3, role: 'prep' });
+    if (this._appliance) this._steps.push({ f: this._appliance, dwell: 4, role: 'appliance' });
+    if (this._table)     this._steps.push({ f: this._table,     dwell: 0, role: 'table' });
     this._steps.push({ f: null, dwell: 5, eat: true });
 
+    this._used = {};
     this._i = -1;
     this._advance();
   }
 
   _advance() {
+    this._releaseStation();
     this._i++;
     if (this._i >= this._steps.length) { this._finish(); return; }
     const step = this._steps[this._i];
+    this._currentStep = step;
     this._dwell = step.dwell;
     if (step.f) {
-      const h  = this._world.tilemap.height;
-      const gz = step.f.gz + 1 < h ? step.f.gz + 1 : step.f.gz - 1;
-      this._sub = new WalkToAction(this._sim, this._world, step.f.gx, gz);
+      if (step.f !== this._fridge && !this._world.reserveFurniture(step.f, this._sim)) {
+        this._advance();
+        return;
+      }
+      this._station = step.f;
+      const spot = findReachableInteractionCell(
+        this._sim, this._world, step.f.gx, step.f.gz);
+      if (!spot) {
+        if (step.required) {
+          this.fail(`${step.role}_unreachable`);
+          return;
+        }
+        this._advance();
+        return;
+      }
+      this._sub = new WalkToAction(
+        this._sim, this._world, spot.x, spot.z, { exact: true });
       this._sub.enter();
     } else {
       this._sub = null;
@@ -104,17 +140,39 @@ export class CookMealAction extends Action {
 
   update(dt) {
     if (this.done) return;
-    if (this._sub && !this._sub.done) { this._sub.update(dt); return; }
-    this._sub = null;
+    if (this._sub) {
+      if (!this._sub.done) {
+        this._sub.update(dt);
+        if (!this._sub.done) return;
+      }
+      if (this._sub.failed) {
+        if (this._currentStep?.required) {
+          this.fail(this._sub.outcome?.reason ?? `${this._currentStep.role}_unreachable`);
+          return;
+        }
+        this._advance();
+        return;
+      }
+      if (this._currentStep?.role) this._used[this._currentStep.role] = true;
+      this._sub = null;
+      // Cooking walks a chain of stations (fridge → prep → appliance → table);
+      // adopt each station's own pose on arrival, so the Sim works at the stove
+      // and sits down at the table.
+      this._sim.setPose?.(this._station?.pose ?? true, { furniture: this._station });
+    }
     this._dwell -= dt;
     if (this._dwell <= 0) this._advance();
   }
 
   _finish() {
+    if (this._steps && !this._used?.fridge) {
+      this.fail('fridge_not_reached');
+      return;
+    }
     let tier = this._cookSkill >= 8 ? 'excellent'
              : this._cookSkill >= 5 ? 'good'
              : this._cookSkill >= 2 ? 'normal' : 'poor';
-    if (!this._appliance && !this._prep) tier = 'poor'; // eaten raw
+    if (!this._used?.appliance && !this._used?.prep) tier = 'poor'; // eaten raw
     const gain = QUALITY_HUNGER[tier];
     const score = QUALITY_SCORE[tier];
 
@@ -122,7 +180,7 @@ export class CookMealAction extends Action {
     this._sim.needs?.restore?.('hunger', Math.max(gain, SATIETY_FLOOR - hungerNow));
     this._sim.needs?.restore?.('energy', score * 5); // nutrition → a little energy (M12)
     updateNutrition(this._sim, score);
-    if (this._table) {
+    if (this._used?.table) {
       this._sim.needs?.restore?.('comfort', 5);
       this._sim.needs?.restore?.('social', 8);
       this._sim.needs?.restore?.('status', 4);
@@ -130,18 +188,32 @@ export class CookMealAction extends Action {
       this._sim.needs?.decay?.('comfort', 3); // ate standing
     }
     skillSystem.gain?.(this._sim, 'cooking', 0.2);
+    const stationByRole = {
+      fridge: this._fridge,
+      prep: this._prep,
+      appliance: this._appliance,
+      table: this._table,
+    };
+    for (const role of Object.keys(this._used ?? {})) {
+      stationByRole[role]?.applyWear?.(undefined, {
+        simId: this._sim.id,
+        source: `cook_${role}`,
+      });
+    }
 
     bus.emit('food:cooked', {
       simId: this._sim.id, simName: this._sim.name,
       recipe: this._recipe.id, quality: tier,
+      taskId: this._householdTaskId ?? null,
     });
 
     // Group meal: feed other present, hungry household members from the servings.
     let served = 1;
-    if (this._table && this._recipe.servings > 1) {
+    if (this._used?.table && this._recipe.servings > 1) {
       const sims = GameContext.sims();
       const others = sims.filter(s =>
         s.id !== this._sim.id && !s._isVisitor && !s._atWork && !s._outing &&
+        Math.abs(s.gx - this._sim.gx) + Math.abs(s.gz - this._sim.gz) <= 3 &&
         (s.needs?.get?.('hunger') ?? 100) < 60);
       for (const o of others) {
         if (served >= this._recipe.servings) break;
@@ -175,10 +247,29 @@ export class CookMealAction extends Action {
       text: `${this._sim.name} cooked ${this._recipe.label} (${tier})${served > 1 ? ` for ${served}` : ''}.`,
       cat: 'family', category: 'family',
     });
-    this.done = true;
+    const needsAfter = this._sim.needs.getAll?.() ?? {};
+    this._sim.brain?.expBias?.recordOutcome?.({
+      verb: 'cook',
+      target: this._fridge,
+      utility: { hunger: QUALITY_HUNGER[tier], comfort: this._used?.table ? 5 : 0 },
+    }, this._needsBefore ?? {}, needsAfter);
+    this.succeed({
+      quality: tier,
+      servings: served,
+      taskId: this._householdTaskId ?? null,
+    });
   }
 
   exit() {
-    if (this._fridge?.reservedBy === this._sim.id) this._fridge.reservedBy = null;
+    this._sim.setPose?.(null);
+    this._releaseStation();
+    this._world?.releaseFurniture?.(this._fridge, this._sim);
+  }
+
+  _releaseStation() {
+    if (this._station && this._station !== this._fridge) {
+      this._world?.releaseFurniture?.(this._station, this._sim);
+    }
+    this._station = null;
   }
 }

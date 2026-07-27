@@ -47,6 +47,11 @@ export class AutonomousConstructionSystem {
     // saves on the next in-game day (2026-06-24 logs).
     this._declutterCrafted(craftCapFor(world));
 
+    // Once the strategic planner exists it owns expansion timing and budget
+    // allocation.  This system remains the executor and still enforces all of
+    // its local safety constraints.
+    if (this._game.householdPlanner) return;
+
     if (day - this._lastBuildDay < BUILD_COOLDOWN_DAYS) return;
     const budget = this._game.budgetSystem;
     if (!budget || budget.funds < RESERVE + LAND_COST) return;
@@ -102,6 +107,7 @@ export class AutonomousConstructionSystem {
     if (this._roomsBuilt >= MAX_AUTO_ROOMS) return false;
     if (day - this._lastBuildDay < BUILD_COOLDOWN_DAYS) return false;
     if ((this._game.budgetSystem?.funds ?? 0) < RESERVE + LAND_COST) return false;
+    if (!(this._game.householdPlanner?.canSpend?.(LAND_COST, 'planned') ?? true)) return false;
     const world = this._game.world;
     const wm    = this._game.wallManager;
     if (!world || !wm) return false;

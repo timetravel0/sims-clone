@@ -3,6 +3,7 @@ import { ObjectRegistry } from './ObjectRegistry.js';
 import { skillSystem } from './SkillSystem.js';
 
 import { CAREERS } from '../config/careers.js';
+import cfg from '../config/gameConfig.js';
 export { CAREERS };
 
 const CAREER_BY_ID = new Map(CAREERS.map(c => [c.id, c]));
@@ -72,6 +73,12 @@ export class CareerSystem {
       const career = state ? this._career(state.careerId) : null;
       if (!state || !career || career.id === 'unemployed') {
         if (sim) sim._atWork = false;
+        // Look for work. Without this, unemployment was an absorbing state: the
+        // whole career loop lives below this branch, and `_considerCareerChange`
+        // is only reachable from `_endShift`, so a Sim who started unemployed
+        // (the household creator's default), aged out of being a teen, quit, or
+        // was fired stayed jobless for the rest of the game.
+        if (state) this._seekWork(sim, state);
         continue;
       }
 
@@ -419,6 +426,62 @@ export class CareerSystem {
   _salaryFor(career, level) {
     if (!career) return 0;
     return career.salaryBase + Math.max(0, level - 1) * career.salaryPerLevel;
+  }
+
+  /**
+   * One job application per game-day, during daytime hours, for a Sim who is
+   * unemployed but old enough to work. Ambition raises the odds; the career is
+   * chosen by how far the Sim's existing skills go, not at random.
+   *
+   * @param {Sim} sim
+   * @param {object} state  the Sim's career state
+   * @returns {boolean} true if a job was taken this call
+   */
+  _seekWork(sim, state) {
+    if (!sim || !this._canWork(sim)) return false;
+    const [from, to] = cfg.careers?.jobSearchHours ?? [8, 18];
+    const hour = Number(this._clock?.hour ?? 0);
+    if (hour < from || hour >= to) return false;
+    // One attempt per day, so the roll is a daily chance and not a per-tick one.
+    const day = Number(this._clock?.day ?? 0);
+    if (state._lastJobHunt === day) return false;
+    state._lastJobHunt = day;
+
+    const ambition = Math.max(0, sim.personality?.ambitious ?? 0);
+    const chance = (cfg.careers?.jobSearchChancePerDay ?? 0.5) * (1 + ambition);
+    if (Math.random() >= Math.min(1, chance)) return false;
+
+    const pick = this._bestFittingCareer(sim);
+    if (!pick || !this._setCareer(sim, pick.id, { mode: 'assign' })) return false;
+    bus.emit('career:jobFound', { simId: sim.id, sim, careerId: pick.id, career: pick.label });
+    bus.emit('story:entry', {
+      simId: sim.id,
+      text: `${sim.name} found work as ${pick.label}.`,
+      cat: 'positive', category: 'positive',
+    });
+    return true;
+  }
+
+  /**
+   * The career a Sim would apply to: entry is open (see `_setCareer`), so skill
+   * fit is a preference rather than a gate — they go where what they already
+   * know counts for most. The small random term keeps a whole household from
+   * converging on the same job.
+   */
+  _bestFittingCareer(sim) {
+    let best = null, bestScore = -Infinity;
+    for (const career of CAREERS) {
+      if (career.id === 'unemployed') continue;
+      const reqs = Object.entries(career.skillReq ?? {});
+      let score = reqs.length ? 0 : 0.5;      // unskilled work is always going
+      for (const [skill, min] of reqs) {
+        const level = skillSystem.getLevel?.(sim, skill) ?? 0;
+        score += Math.min(level, min) - Math.max(0, min - level) * 0.5;
+      }
+      score += Math.random() * 0.75;
+      if (score > bestScore) { bestScore = score; best = career; }
+    }
+    return best;
   }
 
   _considerCareerChange(sim, state) {

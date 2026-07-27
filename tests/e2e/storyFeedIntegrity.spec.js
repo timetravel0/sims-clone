@@ -9,6 +9,14 @@ import { bootNewGame, setMaxSpeed, RAW_ID_PATTERN, hasUndefinedText } from './he
 // rendered DOM in a real browser, which is the only way to catch a bug in the
 // *rendering* layer (nameOf/story-entry filtering) rather than the simulation.
 test.describe('story feed & UI text integrity (real browser, real playthrough)', () => {
+  // The observation window below is 10 fixed 2s samples, so this spec needs
+  // 20s of wall clock *after* a full SimCreator boot — which costs 25-40s when
+  // Vite is serving ~130 unbundled modules on a loaded machine. That leaves no
+  // headroom inside the default 60s, and the spec timed out mid-sampling with
+  // every assertion still unevaluated. 90s matches contextMenu/panelsSmoke/
+  // buildTools, which already opt into the longer budget for the same reason.
+  test.setTimeout(90000);
+
   test('never renders "undefined" or a raw internal id as a player-facing name', async ({ page }) => {
     const pageErrors = [];
     page.on('pageerror', err => pageErrors.push(String(err)));

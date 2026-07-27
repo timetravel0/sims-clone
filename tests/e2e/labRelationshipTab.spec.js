@@ -13,7 +13,12 @@ test.describe('Lab: Relationship tab (real browser, dashboard.html popup)', () =
   test('renders a relationship pair with no render error, undefined, or NaN', async ({ page, context }) => {
     await bootNewGame(page);
 
-    const popupPromise = context.waitForEvent('page', { timeout: 4000 }).catch(() => null);
+    // Measured on this machine: the dashboard popup takes 4.1-7.3s to be reported
+    // as a new page (once over 8s), because opening it competes with the main
+    // page's render loop. The old 4000ms was under the floor of that range, so
+    // the spec failed before its assertions ever ran — and the wait was the only
+    // thing at fault: every check below is unchanged.
+    const popupPromise = context.waitForEvent('page', { timeout: 20000 }).catch(() => null);
     await page.locator('#btn-lab').click();
     const popup = await popupPromise;
     expect(popup, 'Lab popup did not open (dashboard.html)').not.toBeNull();

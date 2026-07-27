@@ -90,15 +90,30 @@ export class MemorySystem {
       this.record(simId, 'mood_peak', { tier: to }, intensity, valence, 0.001);
     });
 
-    // Need crisis via custom DOM event (fired by NeedDrivenPlanner).
-    // In Node.js/headless environments `window` does not exist — the bus event
-    // `need:crisis` can still be emitted directly by callers that have access
-    // to the DOM; the listener is simply skipped when running headless.
+    on('sim:objectUsed', ({ simId, actorId, objectType, furnitureType, moodDelta = 0 }) => {
+      const ownerId = simId ?? actorId;
+      const type = objectType ?? furnitureType;
+      if (!ownerId || !type) return;
+      const objectKey = `furniture:${type}`;
+      const magnitude = Math.min(1, Math.abs(moodDelta) / 20);
+      this.record(ownerId, 'object_use', {
+        otherId: objectKey,
+        objectId: objectKey,
+        furnitureType: type,
+      }, Math.max(0.2, magnitude), Math.max(-1, Math.min(1, moodDelta / 20)), 0.0015);
+    });
+
+    on('need:crisis', ({ simId, need, value }) => {
+      if (!simId) return;
+      const intensity = Math.min(1, Math.max(0.2, 1 - (value ?? 0) / 15));
+      this.record(simId, 'need_crisis', { need, value }, intensity, -0.6, 0.001);
+    });
+
+    // Backward-compatible bridge for older integrations that dispatch a DOM
+    // event. The canonical memory path above is the EventBus in every runtime.
     globalThis.window?.addEventListener?.('sim:need:crisis', event => {
       const { simId, need, value } = /** @type {CustomEvent} */ (event).detail;
       bus.emit('need:crisis', { simId, need, value });
-      const intensity = Math.min(1, 1 - value / 15);
-      this.record(simId, 'need_crisis', { need, value }, intensity, -0.6, 0.001);
     });
 
     on('life:event', ({ simId, simName, type, valence }) => {

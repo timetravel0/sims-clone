@@ -1,4 +1,4 @@
-import { Action }            from './Action.js';
+import { Action, WalkToAction, findReachableInteractionCell } from './Action.js';
 import { socialManager }       from '../systems/SocialManager.js';
 import { skillSystem }         from '../systems/SkillSystem.js';
 import { INTERACTIONS }        from '../systems/SocialDynamicsSystem.js';
@@ -43,27 +43,110 @@ export class SocialAction extends Action {
     this._type = type || this._pickType();
     this._phase = 'walk';
     this._timer = 0;
+    this._sub = null;
+    this._walkRetries = 0;
+    this._reservedTarget = false;
   }
 
   enter() {
-    const tx = this._simB.gx;
-    const tz = Math.min(this._simB.gz + 1, this._world?.tilemap?.height ? this._world.tilemap.height - 1 : 14);
-    this._simA.walkTo(tx, tz);
+    if (!this._targetAvailable()) {
+      this.fail('social_target_unavailable');
+      return;
+    }
+    this._simB._socialReservedBy = this._simA.id;
+    this._simA._socialEngagedWith = this._simB.id;
+    this._simA._socialActing = true;
+    this._simB._socialEngagedWith = this._simA.id;
+    this._reservedTarget = true;
+    this._beginWalk();
   }
 
   update(dt) {
+    if (this.done) return;
+    if (!this._targetAvailable()) {
+      this.fail('social_target_left');
+      return;
+    }
     if (this._phase === 'walk') {
-      if (!this._simA.isMoving) {
-        this._phase = 'interact';
-        this._timer = this._affordance?.duration ?? INTERACTIONS[this._type]?.duration ?? 2.5;
-        this._doInteract();
+      if (this._sub && !this._sub.done) {
+        this._sub.update(dt);
+        return;
       }
+      if (this._sub?.failed) {
+        this.fail(this._sub.outcome?.reason ?? 'social_walk_failed');
+        return;
+      }
+      if (!this._isAdjacent()) {
+        if (this._walkRetries++ < 1) {
+          this._beginWalk();
+          return;
+        }
+        this.fail('social_target_not_adjacent');
+        return;
+      }
+      this._phase = 'interact';
+      this._timer = this._affordance?.duration ?? INTERACTIONS[this._type]?.duration ?? 2.5;
+      this._accepted = this._doInteract();
       return;
     }
     if (this._phase === 'interact') {
+      if (!this._isAdjacent()) {
+        this.fail('social_participants_separated');
+        return;
+      }
       this._timer -= dt;
-      if (this._timer <= 0) this.done = true;
+      if (this._timer <= 0) {
+        if (this._simA.brain) {
+          this._simA.brain._socialCooldown = Math.max(this._simA.brain._socialCooldown ?? 0, 8);
+        }
+        if (this._simB.brain) {
+          this._simB.brain._socialCooldown = Math.max(this._simB.brain._socialCooldown ?? 0, 4);
+        }
+        this.succeed({
+          accepted: this._accepted,
+          interactionType: this._type,
+          taskId: this._householdTaskId ?? null,
+        });
+      }
     }
+  }
+
+  exit() {
+    if (this._reservedTarget && this._simB?._socialReservedBy === this._simA.id) {
+      this._simB._socialReservedBy = null;
+    }
+    if (this._simA?._socialEngagedWith === this._simB?.id) this._simA._socialEngagedWith = null;
+    if (this._simA) this._simA._socialActing = false;
+    if (this._simB?._socialEngagedWith === this._simA?.id) this._simB._socialEngagedWith = null;
+    this._reservedTarget = false;
+  }
+
+  _beginWalk() {
+    const spot = findReachableInteractionCell(
+      this._simA, this._world, this._simB.gx, this._simB.gz);
+    if (!spot) {
+      this.fail('social_target_unreachable');
+      return;
+    }
+    this._sub = new WalkToAction(
+      this._simA, this._world, spot.x, spot.z, { exact: true });
+    this._sub.enter();
+  }
+
+  _targetAvailable() {
+    if (!this._simB || this._simB._atWork || this._simB._outing) return false;
+    if (GameContext.game && GameContext.simById(this._simB.id) !== this._simB) return false;
+    if (this._simB.mesh && this._simB.mesh.visible === false) return false;
+    if (this._simA._socialEngagedWith && this._simA._socialEngagedWith !== this._simB.id) return false;
+    if (this._simB._socialEngagedWith && this._simB._socialEngagedWith !== this._simA.id) return false;
+    return !this._simB._socialReservedBy || this._simB._socialReservedBy === this._simA.id;
+  }
+
+  _isAdjacent() {
+    return Math.max(
+      Math.abs(this._simA.gx - this._simB.gx),
+      Math.abs(this._simA.gz - this._simB.gz),
+    ) <= 1;
   }
 
   // ── Context-aware type selection ────────────────────────────────────────────
@@ -175,6 +258,7 @@ export class SocialAction extends Action {
     const delta = relAfter - relBefore;
     const dominantMotive = dyn?.dominantMotive(a.id, b.id, ctx) ?? 'curiosity';
     this._emitInteraction({ score, delta, accepted, ctx, relBefore, relAfter, dominantMotive });
+    return accepted;
   }
 
   /** Base acceptance from energy / familiarity / personality (dynamics layered on top). */
@@ -294,6 +378,7 @@ export class SocialAction extends Action {
       ?? socialManager.getRelation(a.id, b.id);
     bus.emit('social:interaction', {
       eventId: `e_${++_eventCounter}`,
+      taskId: this._householdTaskId ?? null,
       idA: a.id, idB: b.id,
       nameA: a.name, nameB: b.name,
       simA: a, simB: b,

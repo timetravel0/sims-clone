@@ -20,7 +20,7 @@
  * Emits:
  *   rooms:updated  { rooms: Room[] }   — after each analyse() call
  *
- * @typedef {{ id:number, tiles:Set<string>, type:string, moodBonus:number, centroid:{x,z} }} Room
+ * @typedef {{ id:number, tiles:Set<string>, type:string, label?:string, sizeType:string, moodBonus:number, centroid:{x,z} }} Room
  */
 import { bus } from '../core/EventBus.js';
 
@@ -38,10 +38,12 @@ export class RoomDetector {
   /**
    * @param {TileMap}    tileMap
    * @param {WallManager} wallManager
+   * @param {{id:string,label?:string,x0:number,x1:number,z0:number,z1:number}[]} semanticRooms
    */
-  constructor(tileMap, wallManager) {
+  constructor(tileMap, wallManager, semanticRooms = []) {
     this._tileMap = tileMap;
     this._wm      = wallManager;
+    this._semanticRooms = semanticRooms;
     /** @type {Room[]} */
     this._rooms   = [];
 
@@ -134,11 +136,23 @@ export class RoomDetector {
 
   _classifyRoom(tiles, id) {
     const size = tiles.size;
-    const { type, moodBonus } = SIZE_THRESHOLDS.find(t => size <= t.max);
+    const { type: sizeType, moodBonus } = SIZE_THRESHOLDS.find(t => size <= t.max);
     // Centroid
     let sx = 0, sz = 0;
     for (const k of tiles) { const c = keyToCoord(k); sx += c.x; sz += c.z; }
     const centroid = { x: Math.round(sx / size), z: Math.round(sz / size) };
-    return { id, tiles, type, moodBonus, centroid, size };
+    const semantic = this._semanticRooms.find(room =>
+      centroid.x >= room.x0 && centroid.x <= room.x1 &&
+      centroid.z >= room.z0 && centroid.z <= room.z1);
+    return {
+      id,
+      tiles,
+      type: semantic?.id ?? sizeType,
+      label: semantic?.label ?? null,
+      sizeType,
+      moodBonus,
+      centroid,
+      size,
+    };
   }
 }

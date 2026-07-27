@@ -231,7 +231,8 @@ export class HealthSystem {
    */
   _emergencyFeed(sim) {
     const furniture = this._game.world?.furniture ?? [];
-    const hasFood = furniture.some(f => f.id === 'fridge' || f.functionTags?.includes('food_storage'));
+    const hasFood = furniture.some(f =>
+      !f.broken && (f.id === 'fridge' || f.functionTags?.includes('food_storage')));
     if (!hasFood) return false;
     sim.needs?.restore?.('hunger', 45);
     bus.emit('story:entry', {

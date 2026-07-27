@@ -143,8 +143,18 @@ export class ContextMenu {
   _showFurnitureMenu(fur, selectedSim, otherSims, e) {
     const items = [];
     const busy = fur.inUse || (fur.reservedBy && fur.reservedBy !== selectedSim?.id);
-    if (!busy) items.push({ label: `🛋 Use ${fur.id}`, action: () => this._triggerUse(selectedSim, fur) });
-    if (fur.social && !busy) {
+    if (fur.broken) {
+      items.push({
+        label: `⚠️ Rotto · riparazione §${fur.repairCost ?? 25}`,
+        action: () => {},
+      });
+    } else if (!busy) {
+      items.push({
+        label: `🛋 Use ${fur.id} · ${Math.round(fur.condition ?? 100)}%`,
+        action: () => this._triggerUse(selectedSim, fur),
+      });
+    }
+    if (fur.social && !fur.broken && !busy) {
       for (const other of otherSims) {
         items.push({
           label:  `👥 Invite ${other.name} to ${fur.id}`,

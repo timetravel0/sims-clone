@@ -108,7 +108,9 @@ export class BuildModeWalls {
 
     const mx   = (ax + gx) / 2;
     const mz   = (az + gz) / 2;
-    const rotY = (az === gz) ? 0 : Math.PI / 2;
+    // Same orientation rule as WallManager.edgeMidAndRot: the preview must lie
+    // in the plane separating the two tiles, not across it.
+    const rotY = (az === gz) ? Math.PI / 2 : 0;
     this._ghost.position.set(mx, 0.9, mz);
     this._ghost.rotation.y = rotY;
     this._scene.add(this._ghost);

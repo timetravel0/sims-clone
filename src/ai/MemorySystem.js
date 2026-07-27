@@ -73,6 +73,7 @@ export class MemorySystem {
     this._simId   = simId;
     this._getTick = getTick ?? (() => 0);
     this._memories = [];  // MemoryEntry[]
+    this._unsubscribers = [];
     this._registerListeners();
   }
 
@@ -158,6 +159,10 @@ export class MemorySystem {
 
   serialise()  { return this._memories.map(m => ({ ...m })); }
   restore(arr) { this._memories = (arr ?? []).map(m => ({ ...m })); }
+  destroy() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
+  }
 
   // ── Private ─────────────────────────────────────────────────────────────────
 
@@ -181,7 +186,7 @@ export class MemorySystem {
     // Auto-record from global bus events — Sim just needs a MemorySystem instance
     const self = this;
 
-    bus.on('social:interaction', ({ idA, idB, delta, type, score }) => {
+    this._on('social:interaction', ({ idA, idB, delta, type }) => {
       if (idA !== self._simId) return;
       const isPositive = (delta ?? 0) >= 0;
       self.record({
@@ -193,7 +198,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('object:used', ({ actorId, furnitureType, moodDelta }) => {
+    this._on('sim:objectUsed', ({ actorId, furnitureType, moodDelta }) => {
       if (actorId !== self._simId) return;
       const isPositive = (moodDelta ?? 0) >= 0;
       self.record({
@@ -205,7 +210,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('career:levelUp', ({ simId }) => {
+    this._on('career:levelUp', ({ simId }) => {
       if (simId !== self._simId) return;
       self.record({
         type: MEMORY_TYPES.CAREER_SUCCESS,
@@ -214,7 +219,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('goal:completed', ({ simId, goal }) => {
+    this._on('goal:completed', ({ simId, goal }) => {
       if (simId !== self._simId) return;
       self.record({
         type: MEMORY_TYPES.LIFE_POSITIVE,
@@ -223,7 +228,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('goal:failed', ({ simId, goal }) => {
+    this._on('goal:failed', ({ simId, goal }) => {
       if (simId !== self._simId) return;
       self.record({
         type: MEMORY_TYPES.LIFE_NEGATIVE,
@@ -232,7 +237,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('romance:formed', ({ idA }) => {
+    this._on('romance:formed', ({ idA }) => {
       if (idA !== self._simId) return;
       self.record({
         type: MEMORY_TYPES.LIFE_POSITIVE,
@@ -241,7 +246,7 @@ export class MemorySystem {
       });
     });
 
-    bus.on('romance:broken', ({ idA }) => {
+    this._on('romance:broken', ({ idA }) => {
       if (idA !== self._simId) return;
       self.record({
         type: MEMORY_TYPES.LIFE_NEGATIVE,
@@ -249,5 +254,9 @@ export class MemorySystem {
         description: 'Romantic bond broken',
       });
     });
+  }
+
+  _on(event, handler) {
+    this._unsubscribers.push(bus.on(event, handler));
   }
 }

@@ -65,7 +65,7 @@ function _serialisableCustom(def) {
     restoreRate: def.restoreRate ?? null,
     social: !!def.social,
     skill: def.skill ?? null,
-    cost: def.cost ?? null,
+    cost: def.cost ?? def.price ?? null,
     description: def.description ?? null,
     affordances: _cloneAffordances(def.affordances),
     useEffects: def.useEffects ? { ...def.useEffects } : null,

@@ -27,7 +27,12 @@ function seededRandom(seed) {
 // tuned bound that 3 samples occasionally landed over it by chance alone —
 // more samples narrows the aggregate mean without loosening the bound itself.
 const SEEDS = [11, 42, 137, 7, 2024];
-const TICKS = 3000; // ~50 game-hours: enough for career/health/food cycles to fire
+// ~85 game-hours. Not arbitrary: a promotion needs performance 50 → 100 at +8
+// per shift, i.e. about seven shifts. At the previous 3000 ticks the window held
+// barely two, so 'promotions happen across seeds' was passing on luck — measured
+// 0/1/1 promotions across three runs of the same five seeds. At 5000 it yields 7,
+// which is the margin the rest of this file's bounds already assume.
+const TICKS = 5000;
 
 let runs; // one { summary, events } per seed
 const originalRandom = Math.random;
@@ -35,14 +40,22 @@ const originalRandom = Math.random;
 beforeAll(() => {
   runs = SEEDS.map(seed => {
     Math.random = seededRandom(seed);
-    const rt = new HeadlessRuntime({ seed });
+    // Fine-grained regime on purpose. These are *logic* invariants — do the
+    // conflict, career and illness algorithms fire at all — and they need the AI
+    // to get enough decisions per game-day to produce behaviour. The harness now
+    // defaults to the live config, where `dayDurationSec / (0.05 * speed)` is 67
+    // decisions per game-day and a 5000-tick run yields no social interactions
+    // and no promotions at all. That collapse is real and worth its own test
+    // (see HarnessParity), but measuring it here would only mean these
+    // algorithms never get to run.
+    const rt = new HeadlessRuntime({ seed, legacyCadence: true });
     const summary = rt.run({ ticks: TICKS });
     const events = rt.events;
     rt.dispose();
     return { summary, events };
   });
   Math.random = originalRandom;
-}, 120000); // 5 seeds x 3000 ticks; generous margin under CPU contention (e.g. parallel E2E runs)
+}, 180000); // 5 seeds x 5000 ticks measured at ~67s; margin for CPU contention
 
 afterAll(() => {
   Math.random = originalRandom;

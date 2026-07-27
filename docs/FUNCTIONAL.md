@@ -128,14 +128,18 @@ Le memorie hanno:
 
 ### Pipeline decisionale
 
-Ogni Sim decide autonomamente cosa fare tramite una pipeline a 5 livelli:
+Ogni Sim decide autonomamente cosa fare tramite una pipeline a 6 livelli:
 
 1. **Critical need preemption** — fame, bladder o energia critici hanno priorità su tutto il comportamento autonomo
-1b. **Bonding coinquilini** — a intervalli (~1-2 ore di gioco) il Sim va a stare con il coinquilino più compatibile presente, per costruire i legami che portano a romance e figli
-2. **UtilityAIPlanner** — sceglie l'affordance con punteggio più alto tra tutti gli oggetti e Sim vicini (raggio 8 tile)
-3. **NeedDrivenPlanner** — fallback se nessuna affordance supera la soglia minima: soddisfa direttamente il bisogno più critico
-4. **SocialAction fallback** — se il bisogno Social è molto basso, cerca un Sim vicino
-5. **IdleAction** — se non c'è nulla da fare, aspetta (1.5–3.5s in base a playful)
+2. **Incarichi domestici** — esegue gli impegni assegnati con scadenza e prova verificabile
+3. **Bonding coinquilini** — a intervalli (~1-2 ore di gioco) il Sim va a stare con il coinquilino più compatibile presente, per costruire i legami che portano a romance e figli
+4. **UtilityAIPlanner** — sceglie l'affordance con punteggio più alto tra tutti gli oggetti e Sim vicini (raggio 8 tile)
+5. **NeedDrivenPlanner** — fallback se nessuna affordance supera la soglia minima: soddisfa direttamente il bisogno più critico
+6. **SocialAction o IdleAction** — cerca compagnia se serve, altrimenti aspetta
+
+Se una risorsa critica è occupata, il Sim entra in una coda prioritaria invece
+di ripianificare continuamente. La priorità dipende dalla gravità del bisogno;
+l'attesa ha un timeout e può essere interrotta se emerge una crisi più grave.
 
 ### Scorer (UtilityAIPlanner)
 
@@ -335,6 +339,40 @@ e lascia piatti da lavare. Una cucina sporca **aumenta il rischio di
 intossicazione e di malattia**. Per pulire serve un **lavandino**: la
 pianificazione domestica programma il **lavaggio dei piatti** quando l'igiene
 scende troppo, riportando la cucina pulita.
+
+L'intervento è un incarico verificabile: viene assegnato a un Sim con scadenza,
+tentativi e stato. Il completamento avviene soltanto quando quel Sim raggiunge il
+lavandino e il mondo registra il lavaggio; ritardi e blocchi restano visibili nel
+pannello Vita. Lo stesso pannello mostra la riserva familiare e una previsione
+basata sul registro reale di stipendi, pasti, cure, acquisti e costruzioni, non
+soltanto su costi nominali.
+
+Lo stesso modello coordina anche il **riordino del piano di lavoro**, la
+**preparazione anticipata di un pasto** quando più familiari stanno avendo fame e
+l'**assistenza a un familiare malato**. Un incarico di cura vale soltanto se il
+caregiver previsto raggiunge la persona prevista e l'interazione di conforto o
+aiuto viene accettata; un'azione equivalente svolta da un altro Sim non chiude
+l'incarico. Se il destinatario è temporaneamente fuori casa, l'incarico passa
+in attesa senza consumare un tentativo. L'assegnazione considera ruolo,
+competenza, bisogni, distanza, carico attivo e incarichi completati di recente,
+così il lavoro non si concentra sempre sullo stesso familiare.
+
+Il piano espone inoltre un calendario ricorrente di sette giorni: finestre per
+pasti, igiene e sonno sono sfalsate in base alla capacità reale di cucina,
+bagni e letti; tempo familiare e revisione della manutenzione hanno responsabili
+espliciti. Un intervento esterno che non parte davvero resta `waiting`, anziché
+essere registrato falsamente come completato.
+
+**Usura, guasti e riparazioni.** Ogni uso completato consuma la condizione
+dell'oggetto con una velocità coerente con il tipo (elettrodomestici e impianti
+si usurano più dei mobili passivi). A condizione zero l'oggetto si rompe: non
+offre più interazioni, non conta come capacità domestica disponibile e il suo
+stato rimane nel salvataggio. Il responsabile della manutenzione riceve un
+incarico legato all'identità della singola istanza, la raggiunge fisicamente,
+paga il costo reale della riparazione e ripristina la condizione. Solo l'evento
+di riparazione emesso da quell'oggetto, con Sim e `taskId` corretti, completa
+l'incarico. Guasti e riparazioni entrano nella telemetria e le spese nel registro
+storico del budget.
 
 **Cibo, salute e cure collegati.** Un pasto di **bassa qualità** può causare
 **intossicazione alimentare**: il rischio cresce con la scarsa qualità e cala con

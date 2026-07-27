@@ -1,10 +1,11 @@
-import { WalkToAction, UseObjectAction } from './Action.js';
+import { WalkToAction, UseObjectAction, findReachableInteractionCell } from './Action.js';
 import { CookMealAction }                from './CookMealAction.js';
 import { memorySystem }                  from '../systems/MemorySystem.js';
 import { Logger }                        from '../utils/Logger.js';
 import { bus }                           from '../core/EventBus.js';
 import { GameContext }                   from '../core/GameContext.js';
 import { simulationNow }                 from '../core/SimulationTime.js';
+import { WaitForResourceAction }         from './WaitForResourceAction.js';
 
 const NEED_EMOJI = {
   hunger:  '🍔 Hungry',
@@ -41,7 +42,7 @@ export class NeedDrivenPlanner {
 
   plan() {
     // Find the most urgent need below its threshold
-    const { key: worstKey, value: worstVal } = this._mostUrgentNeed();
+    const { key: worstKey } = this._mostUrgentNeed();
     if (!worstKey) return [];
 
     return this.planFor(worstKey);
@@ -57,11 +58,19 @@ export class NeedDrivenPlanner {
     // Find furniture — with memory bias:
     // If this Sim has a negative memory associated with a piece of furniture
     // (e.g., broke down there), try alternate furniture for the same need.
-    const furniture = this._chooseFurniture(needKey);
+    const furniture = this._chooseFurniture(needKey, { includeBusy: true });
     if (!furniture) { Logger.warn(`[Planner] No furniture for: ${needKey}`); return []; }
+    const affordance = furniture.getAffordancesFor?.(this._sim, { ignoreAvailability: true })
+      ?.find(a => (a.utility?.[needKey] ?? 0) > 0) ?? null;
     if (!this._sim._world.reserveFurniture(furniture, this._sim)) {
-      Logger.warn(`[Planner] Furniture busy for: ${needKey}`);
-      return [];
+      Logger.info(`[Planner] Waiting for busy furniture: ${needKey} → ${furniture.id}`);
+      return [new WaitForResourceAction(
+        this._sim,
+        this._sim._world,
+        furniture,
+        needKey,
+        affordance,
+      )];
     }
 
     this.lastNeedLabel = NEED_EMOJI[needKey] || needKey;
@@ -72,10 +81,16 @@ export class NeedDrivenPlanner {
       return [new CookMealAction(this._sim, this._sim._world, furniture)];
     }
 
-    const targetGz = furniture.gz + 1 < 16 ? furniture.gz + 1 : furniture.gz - 1;
+    const spot = findReachableInteractionCell(
+      this._sim, this._sim._world, furniture.gx, furniture.gz);
+    if (!spot) {
+      this._sim._world.releaseFurniture(furniture, this._sim);
+      Logger.warn(`[Planner] No reachable interaction tile for: ${furniture.id}`);
+      return [];
+    }
     return [
-      new WalkToAction(this._sim, this._sim._world, furniture.gx, targetGz),
-      new UseObjectAction(this._sim, furniture, 6),
+      new WalkToAction(this._sim, this._sim._world, spot.x, spot.z, { exact: true }),
+      new UseObjectAction(this._sim, furniture, affordance?.duration ?? 6, affordance),
     ];
   }
 
@@ -109,20 +124,23 @@ export class NeedDrivenPlanner {
    * If the Sim has a negative memory involving the primary furniture for this need,
    * penalise it and prefer an alternative if one exists.
    */
-  _chooseFurniture(needKey) {
+  _chooseFurniture(needKey, { includeBusy = false } = {}) {
     const candidates = this._sim._world.furniture.filter(f =>
       f.needTarget === needKey &&
-      !f.inUse &&
-      (!f.reservedBy || f.reservedBy === this._sim.id)
+      !f.broken &&
+      (includeBusy || (!f.inUse && (!f.reservedBy || f.reservedBy === this._sim.id)))
     );
     if (candidates.length === 0) return null;
-    if (candidates.length === 1) return candidates[0];
 
-    // Score each candidate: start at 1.0, subtract negative memory intensity
+    // Reachability is a hard requirement. Among reachable equivalents, prefer
+    // remembered good outcomes and shorter real paths.
     let best = null, bestScore = -Infinity;
     for (const f of candidates) {
+      const spot = findReachableInteractionCell(
+        this._sim, this._sim._world, f.gx, f.gz);
+      if (!spot) continue;
       const memScore = memorySystem.biasWith(this._sim.id, `furniture:${f.id}`);
-      const score    = 1.0 + memScore; // +1 for no memory, < 1 for bad memories
+      const score = 1.0 + memScore - spot.pathLength * 0.03;
       if (score > bestScore) { bestScore = score; best = f; }
     }
     return best;

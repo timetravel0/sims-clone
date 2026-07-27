@@ -41,19 +41,14 @@ export class SocialLearning {
 
   _registerListeners() {
     // 1. Object use with mood outcome
-    this._on('object:used', ({ actorId, furnitureType, moodDelta }) => {
+    this._on('sim:objectUsed', ({ actorId, furnitureType, moodDelta, affordance }) => {
       if (actorId === this._sim.id)     return; // own actions handled by ExperientialBias
       if (!this._inRange(actorId))      return;
       if (Math.abs(moodDelta) < 5)      return; // only noticeable changes
 
-      // Synthesise a lightweight affordance proxy
-      const synthetic = {
-        verb:     'use',
-        target:   { id: furnitureType },
-        utility:  { fun: moodDelta > 0 ? 5 : -5 },
-      };
       const biasDelta = (moodDelta / 20) * OBS_FACTOR;
-      this._bias.setRaw(`use:${furnitureType}`, biasDelta);
+      const verb = affordance?.verb ?? `use_${furnitureType}`;
+      this._bias.setRaw(`${verb}:${furnitureType}`, biasDelta);
     });
 
     // 2. Social conflict witnessed
@@ -67,7 +62,7 @@ export class SocialLearning {
     });
 
     // 3. Social bonding witnessed (hug / kiss)
-    this._on('social:interaction', ({ idA, idB, type, score }) => {
+    this._on('social:interaction', ({ idA, idB, type }) => {
       if (idA === this._sim.id || idB === this._sim.id) return;
       if (!this._inRange(idA) && !this._inRange(idB))   return;
       if (type !== 'hug' && type !== 'kiss')             return;
@@ -79,7 +74,7 @@ export class SocialLearning {
     });
 
     // 4. Gossip propagation from life events
-    this._on('life:event', ({ simId, type, valence }) => {
+    this._on('life:event', ({ simId, valence }) => {
       if (simId === this._sim.id) return;
       if (!this._inRange(simId))  return;
 

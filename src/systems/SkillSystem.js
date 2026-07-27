@@ -67,6 +67,7 @@ export class SkillSystem {
       emitted[skillName] = reached;
       bus.emit('skill:levelUp', {
         sim,
+        simId: sim.id,
         skill: skillName,
         level: reached,
       });

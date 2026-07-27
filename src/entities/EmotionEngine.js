@@ -239,7 +239,7 @@ export class EmotionEngine {
       }
     });
 
-    on('object:used', ({ actorId, moodDelta }) => {
+    on('sim:objectUsed', ({ actorId, moodDelta }) => {
       if (actorId !== self._sim.id) return;
       if ((moodDelta ?? 0) > 5)  self.spike(EMOTION_TYPES.JOY,     Math.min(1, moodDelta / 20), 6);
       if ((moodDelta ?? 0) < -5) self.spike(EMOTION_TYPES.SADNESS, Math.min(1, -moodDelta / 20), 6);

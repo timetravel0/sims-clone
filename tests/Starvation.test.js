@@ -1,5 +1,10 @@
 import { describe, it, expect } from 'vitest';
-import { CookMealAction } from '../src/ai/CookMealAction.js';
+import * as THREE from 'three';
+import { CookMealAction, } from '../src/ai/CookMealAction.js';
+import { findReachableInteractionCell } from '../src/ai/Action.js';
+import { World } from '../src/world/World.js';
+import { WallManager } from '../src/world/WallManager.js';
+import { DEFAULT_HOUSE_WALLS } from '../src/config/defaultScenario.js';
 import { HealthSystem }   from '../src/systems/HealthSystem.js';
 import { SimNeeds }       from '../src/entities/SimNeeds.js';
 
@@ -69,5 +74,74 @@ describe('HealthSystem starvation safety net', () => {
     const hs = new HealthSystem(g);
     hs._updatePerson(g._person);
     expect(g._person.dead).toBe(true);
+  });
+
+  it('does not treat a broken fridge as an emergency food source', () => {
+    const g = makeGame([{ id: 'fridge', broken: true }]);
+    const hs = new HealthSystem(g);
+    hs._updatePerson(g._person);
+    expect(g._person.dead).toBe(true);
+    expect(g._sim.needs.get('hunger')).toBe(0);
+  });
+});
+
+
+/**
+ * Regression (2026-07-26): a Sim with a full bank account starved while its
+ * current action was `CookMeal`, aborting over and over with
+ * 'fridge_unreachable'. `findReachableInteractionCell` pathed with other Sims'
+ * occupied *and reserved* cells treated as walls, so anyone standing in a
+ * doorway made the whole room unreachable — and the hallway floor plan gives
+ * each room exactly one doorway. `WalkToAction` already avoided this trap
+ * ("other sims are dynamic, blocking on them causes 'No path' when corridors
+ * are crowded"); this path had not learnt the same lesson.
+ *
+ * Measured over five headless seeds: 34-40 'fridge_unreachable' aborts and
+ * recurring starvation illness before, zero of either after.
+ */
+describe('a busy doorway must not make a room unreachable', () => {
+  const starterHouse = () => {
+    const world = new World(new THREE.Scene());
+    const walls = new WallManager(world.scene, world.tilemap);
+    world.wallManager = walls;
+    walls.restore(DEFAULT_HOUSE_WALLS);
+    return world;
+  };
+  /** Enough of a Sim for the pathing helpers: an id and a grid position. */
+  const walker = (id, gx, gz) => ({ id, gx, gz, worldX: gx, worldZ: gz });
+
+  it('reaches the fridge from another room across an empty house', () => {
+    const world = starterHouse();
+    const fridge = world.furniture.find(f => f.id === 'fridge');
+    const sim = walker('sim_hungry', 10, 5);          // living room
+    expect(findReachableInteractionCell(sim, world, fridge.gx, fridge.gz)).not.toBeNull();
+  });
+
+  it('still reaches the fridge when another Sim holds the kitchen doorway', () => {
+    const world = starterHouse();
+    const fridge = world.furniture.find(f => f.id === 'fridge');
+    const sim = walker('sim_hungry', 10, 5);
+    // The kitchen opens onto the hallway through a single door on the x=4|5 edge
+    // at z=2. Park a housemate on the hall side of it.
+    const blocker = walker('sim_blocker', 5, 2);
+    expect(world.reserveCell(5, 2, blocker), 'doorway cell should be reservable').toBe(true);
+
+    const cell = findReachableInteractionCell(sim, world, fridge.gx, fridge.gz);
+    expect(cell, 'a housemate in the doorway must not mean "no food"').not.toBeNull();
+    // And the chosen cell is a real approach tile for the fridge.
+    expect(Math.abs(cell.x - fridge.gx)).toBeLessThanOrEqual(1);
+    expect(Math.abs(cell.z - fridge.gz)).toBeLessThanOrEqual(1);
+  });
+
+  it('does not hand back a cell that is itself taken', () => {
+    const world = starterHouse();
+    const fridge = world.furniture.find(f => f.id === 'fridge');
+    const sim = walker('sim_hungry', 10, 5);
+    const face = fridge.facing();
+    const front = { x: fridge.gx + face.dx, z: fridge.gz + face.dz };
+    expect(world.reserveCell(front.x, front.z, walker('sim_other', front.x, front.z))).toBe(true);
+    const cell = findReachableInteractionCell(sim, world, fridge.gx, fridge.gz);
+    // The front tile is spoken for, so it must pick a different approach cell.
+    expect(cell && (cell.x !== front.x || cell.z !== front.z)).toBe(true);
   });
 });

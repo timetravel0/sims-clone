@@ -1,6 +1,8 @@
 import { bus }         from '../core/EventBus.js';
 import { GameContext } from '../core/GameContext.js';
 import cfg            from '../config/gameConfig.js';
+import { ObjectRegistry } from '../systems/ObjectRegistry.js';
+import { skillSystem, SKILLS } from '../systems/SkillSystem.js';
 
 /**
  * GoalSystem — obiettivi a medio termine auto-generati per Sim.
@@ -18,6 +20,7 @@ const REGEN_COOL  = 120;
 
 const SELF_CARE_VERBS    = new Set(['sleep', 'eat', 'use_toilet', 'shower', 'relax', 'watch_tv', 'read', 'study', 'play_chess', 'play_piano', 'soak', 'dine']);
 const FAMILY_CARE_VERBS  = new Set(['comfort', 'offer_help', 'hug', 'chat', 'compliment', 'apologize', 'forgive']);
+const FAMILY_SUPPORT_COMPLETION_VERBS = new Set(['comfort', 'offer_help', 'hug', 'apologize', 'forgive']);
 const HARMFUL_FAMILY_VERBS = new Set(['argue', 'insult', 'confront', 'avoid']);
 
 export class GoalSystem {
@@ -134,7 +137,14 @@ export class GoalSystem {
       });
     }
 
-    if (p.ambitious > 0) {
+    const career = GameContext.game?.careerSystem?.getInfo?.(this._sim.id)?.career;
+    const requiredCareerSkills = career?.requiredSkill ?? {};
+    if (p.ambitious > 0 && career?.id !== 'unemployed') {
+      const required = requiredCareerSkills;
+      const currentSkills = skillSystem.getSkills?.(this._sim) ?? {};
+      const targetSkill = Object.entries(required)
+        .map(([skill, level]) => ({ skill, gap: level - (currentSkills[skill] ?? 0) }))
+        .sort((a, b) => b.gap - a.gap)[0]?.skill ?? null;
       out.push({
         id:       this._uid(),
         type:     'career_advance',
@@ -142,6 +152,7 @@ export class GoalSystem {
         deadline: day + 5,
         progress: 0,
         weight:   0.6 + p.ambitious * 0.4,
+        targetSkill,
         status:   'active',
       });
     }
@@ -164,6 +175,14 @@ export class GoalSystem {
       }
     }
 
+    const currentSkills = skillSystem.getSkills?.(this._sim) ?? {};
+    const careerSkill = Object.entries(requiredCareerSkills)
+      .map(([skill, level]) => ({ skill, gap: level - (currentSkills[skill] ?? 0) }))
+      .sort((a, b) => b.gap - a.gap)[0]?.skill;
+    // A generic learning goal supports the Sim's longer-term career when one
+    // exists; otherwise it develops the least-practised skill.
+    const targetSkill = careerSkill ?? SKILLS.slice()
+      .sort((a, b) => (currentSkills[a] ?? 0) - (currentSkills[b] ?? 0))[0] ?? null;
     out.push({
       id:       this._uid(),
       type:     'skill_up',
@@ -171,6 +190,7 @@ export class GoalSystem {
       deadline: day + 3,
       progress: 0,
       weight:   0.4 + Math.abs(p.ambitious) * 0.3,
+      targetSkill,
       status:   'active',
     });
 
@@ -260,13 +280,17 @@ export class GoalSystem {
         if (HARMFUL_FAMILY_VERBS.has(affordance.verb)) return -1.3;
         return 0.2;
       case 'career_advance':
-        return affordance.skillGain ? 0.8 : 0;
+        if (!affordance.skillGain) return 0;
+        return !goal.targetSkill || ObjectRegistry.get(affordance.target?.id)?.skill === goal.targetSkill
+          ? 0.8 : 0.05;
       case 'make_friend':
         if (affordance.targetType !== 'sim') return 0;
         if (affordance.target?.id === goal.targetId) return 1.0;
         return (affordance.verb === 'chat' || affordance.verb === 'compliment') ? 0.3 : 0;
       case 'skill_up':
-        return affordance.skillGain ? 0.6 : 0;
+        if (!affordance.skillGain) return 0;
+        return !goal.targetSkill || ObjectRegistry.get(affordance.target?.id)?.skill === goal.targetSkill
+          ? 0.6 : 0.05;
       case 'rest':
         return (affordance.verb === 'sleep' || affordance.verb === 'sit' || affordance.verb === 'relax') ? 0.7 : 0;
       case 'avoid_sim':
@@ -296,20 +320,29 @@ export class GoalSystem {
     this._on('social:interaction', ({ idA, idB, score, accepted, type }) => {
       if (idA !== this._sim.id) return;
       if (score > 50) this.complete('make_friend', idB);
-      if (accepted && FAMILY_CARE_VERBS.has(type) && this._isHouseholdMember(idB)) this.complete('support_family');
+      if (accepted && FAMILY_SUPPORT_COMPLETION_VERBS.has(type) && this._isHouseholdMember(idB)) {
+        this.complete('support_family');
+      }
     });
 
-    this._on('skill:levelUp', ({ simId }) => {
-      if (simId !== this._sim.id) return;
-      this.complete('skill_up');
+    this._on('skill:levelUp', ({ simId, sim, skill }) => {
+      if ((simId ?? sim?.id) !== this._sim.id) return;
+      const goal = this._goals.find(item =>
+        item.status === 'active' && item.type === 'skill_up' &&
+        (!item.targetSkill || item.targetSkill === skill));
+      if (goal) this.complete('skill_up');
     });
 
     this._on('sim:moodChanged', ({ simId, to }) => {
       if (simId !== this._sim.id) return;
       if (to === 'happy' || to === 'ecstatic') {
-        this.complete('rest');
         this.complete('be_happy');
       }
+    });
+
+    this._on('sim:objectUsed', ({ simId, affordance }) => {
+      if (simId !== this._sim.id) return;
+      if (['sleep', 'sit', 'relax'].includes(affordance?.verb)) this.complete('rest');
     });
   }
 

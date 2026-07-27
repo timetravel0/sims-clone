@@ -49,8 +49,9 @@ const RULES = [
 ];
 
 export class PersonalityDrift {
-  constructor(personality) {
+  constructor(personality, simId = null) {
     this._p    = personality;
+    this._simId = simId;
     // Snapshot of born values for cap enforcement
     this._born = {
       outgoing:  personality.outgoing,
@@ -68,6 +69,7 @@ export class PersonalityDrift {
   _registerListeners() {
     for (const [event, deltaFn] of RULES) {
       const handler = (ev) => {
+        if (!this._belongsToOwner(ev)) return;
         const deltas = deltaFn(STEP, ev);
         if (!deltas) return;
         this._apply(deltas);
@@ -75,6 +77,15 @@ export class PersonalityDrift {
       bus.on(event, handler);
       this._listeners.push({ event, handler });
     }
+  }
+
+  _belongsToOwner(ev = {}) {
+    if (!this._simId) return true; // backwards-compatible for isolated unit use
+    const ids = [
+      ev.simId, ev.personId, ev.idA, ev.idB,
+      ev.sim?.id, ev.simA?.id, ev.simB?.id,
+    ].filter(Boolean);
+    return ids.includes(this._simId);
   }
 
   _apply(deltas) {
@@ -88,7 +99,7 @@ export class PersonalityDrift {
       const hi      = Math.min( 1, born + CAP);
       this._p[trait] = Math.max(lo, Math.min(hi, next));
     }
-    bus.emit('personality:drifted', { traits: this._p.serialise() });
+    bus.emit('personality:drifted', { simId: this._simId, traits: this._p.serialise() });
   }
 
   /** Expose current drift from born values for UI/debug. */

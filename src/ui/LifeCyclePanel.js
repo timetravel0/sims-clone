@@ -42,6 +42,14 @@ export class LifeCyclePanel {
     bus.on('goal:completed',          () => this._render());
     bus.on('household:goalProgress',  () => this._render());
     bus.on('household:goalCompleted', () => this._render());
+    bus.on('household:taskAssigned',  () => this._render());
+    bus.on('household:taskStarted',   () => this._render());
+    bus.on('household:taskCompleted', () => this._render());
+    bus.on('household:taskOverdue',   () => this._render());
+    bus.on('household:taskBlocked',   () => this._render());
+    bus.on('household:taskReassigned',() => this._render());
+    bus.on('household:taskDeferred',  () => this._render());
+    bus.on('budget:changed',          () => { if (this._visible) this._render(); });
     bus.on('daynight:update',    () => this._renderSchedule());
   }
 
@@ -151,6 +159,34 @@ export class LifeCyclePanel {
         html += `<div style="height:5px;background:rgba(255,255,255,0.1);border-radius:3px;overflow:hidden">`;
         html += `<div style="width:${pct}%;height:100%;background:#f0c040;border-radius:3px;transition:width .3s"></div>`;
         html += `</div></div>`;
+      }
+
+      // Verified household assignments + transaction-based financial outlook.
+      const householdPlan = this._game.householdPlanner?.currentPlan;
+      const assignments = (this._game.householdPlanner?.assignments ?? [])
+        .filter(task => task.assignedSimId === sim.id)
+        .slice(-4);
+      if (assignments.length || householdPlan?.finances) {
+        html += `<div style="background:rgba(255,255,255,0.05);border-radius:7px;padding:8px 10px;margin-bottom:10px">`;
+        html += `<div style="color:#888;font-size:10px;text-transform:uppercase;letter-spacing:.07em;margin-bottom:5px">Piano domestico verificabile</div>`;
+        for (const task of assignments) {
+          const icon = {
+            pending: '📋',
+            waiting: '🕒',
+            in_progress: '⏳',
+            completed: '✅',
+            overdue: '⚠️',
+            blocked: '⛔',
+          }[task.status] ?? '•';
+          html += `<div style="font-size:10px;color:#bbb;margin-bottom:3px">${icon} ${task.label} · ${task.status} · entro D${task.deadlineDay} ${String(task.deadlineHour).padStart(2, '0')}:00</div>`;
+        }
+        const finance = householdPlan?.finances;
+        if (finance) {
+          html += `<div style="border-top:1px solid rgba(255,255,255,.08);margin-top:5px;padding-top:5px;color:#aaa;font-size:10px">`;
+          html += `Riserva §${Math.round(finance.reserveTarget)} · spesa reale/giorno §${Math.round(finance.actualAverageDailyExpense ?? 0)} · previsione ${finance.projectedNet >= 0 ? '+' : ''}§${Math.round(finance.projectedNet ?? 0)} (${Math.round((finance.forecastConfidence ?? 0) * 100)}% dati)`;
+          html += `</div>`;
+        }
+        html += `</div>`;
       }
 
       // Skills

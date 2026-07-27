@@ -1,4 +1,4 @@
-import { describe, it, expect } from 'vitest';
+import { describe, it, expect, afterAll } from 'vitest';
 import { SimNeeds } from '../src/entities/SimNeeds.js';
 import cfg from '../src/config/gameConfig.js';
 
@@ -15,6 +15,12 @@ function hungerDropOverOneDay(dayDurationSec) {
   for (let acc = 0; acc < dayDurationSec; acc++) n.update(1);
   return start - n.get('hunger');
 }
+
+// `cfg` is a live singleton shared by the whole worker: leaving it retuned made
+// unrelated files in the same run measure a different game. (It was leaking
+// 86400 into the harness-parity checks, which then stepped 1.7M times.)
+const originalDayDuration = cfg.time?.dayDurationSec;
+afterAll(() => { cfg.time = { ...(cfg.time ?? {}), dayDurationSec: originalDayDuration }; });
 
 describe('need decay is invariant to day length', () => {
   it('drains the same per game-day at 1440 and 86400', () => {

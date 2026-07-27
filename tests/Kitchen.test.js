@@ -1,6 +1,7 @@
 import { describe, it, expect, beforeEach } from 'vitest';
 import { World }       from '../src/world/World.js';
 import { HealthSystem } from '../src/systems/HealthSystem.js';
+import { bus } from '../src/core/EventBus.js';
 
 class FakeScene { add() {} remove() {} }
 
@@ -36,6 +37,22 @@ describe('kitchen hygiene & dish-washing (WP3/WP8)', () => {
     w2.restoreKitchen(snap);
     expect(w2.kitchenHygiene).toBe(88);
     expect(w2.dirtyDishes).toBe(2);
+    expect(w2.kitchenClutter).toBe(2);
+  });
+
+  it('tidying a prep station clears clutter and records actor-bound evidence', () => {
+    world.soilKitchen(3);
+    let evidence = null;
+    const off = bus.on('household:kitchenTidied', event => { evidence = event; });
+    expect(world.tidyKitchen({ id: 'alice' }, { taskId: 'task-1' })).toBe(true);
+    off();
+    expect(world.kitchenClutter).toBe(0);
+    expect(evidence).toMatchObject({
+      simId: 'alice',
+      taskId: 'task-1',
+      clutterBefore: 3,
+      clutterAfter: 0,
+    });
   });
 
   it('a dirty kitchen raises illness chance', () => {

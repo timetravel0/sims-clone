@@ -25,6 +25,7 @@ export class ExperientialBias {
   constructor(simId) {
     this._simId  = simId;
     this._table  = new Map(); // affordanceKey → bias
+    this._unsubscribers = [];
     this._registerListeners();
   }
 
@@ -54,10 +55,17 @@ export class ExperientialBias {
       actualGain   += delta * urgency;
     }
 
-    // Expected gain: sum of declared utility values
+    // Expected gain uses the same urgency weighting and respects need bounds.
+    // Otherwise an action performed near saturation was unfairly compared with
+    // its full catalogue utility and learned as a bad experience.
     let expectedGain = 0;
-    for (const [, v] of Object.entries(affordance.utility || {})) {
-      if (v > 0) expectedGain += v;
+    for (const [need, value] of Object.entries(affordance.utility || {})) {
+      const before = needsBefore[need] ?? 50;
+      const achievable = value >= 0
+        ? Math.min(value, 100 - before)
+        : Math.max(value, -before);
+      const urgency = (100 - before) / 100;
+      expectedGain += achievable * urgency;
     }
 
     const error = actualGain - expectedGain;
@@ -101,6 +109,10 @@ export class ExperientialBias {
 
   serialise()          { return Object.fromEntries(this._table); }
   restore(data)        { this._table = new Map(Object.entries(data).map(([k, v]) => [k, Number(v)])); }
+  destroy() {
+    for (const off of this._unsubscribers) off?.();
+    this._unsubscribers = [];
+  }
 
   // ── Private ───────────────────────────────────────────────────────────────
 
@@ -113,14 +125,14 @@ export class ExperientialBias {
   _registerListeners() {
     // SocialAction fires 'social:interaction' on completion — listen and
     // auto-record outcome using the valence as a proxy for actual gain.
-    bus.on('social:interaction', ({ idA, delta, verb, targetId }) => {
+    this._unsubscribers.push(bus.on('social:interaction', ({ idA, idB, delta, type }) => {
       if (idA !== this._simId) return;
-      const key     = `${verb ?? 'chat'}:${targetId}`;
+      const key     = `${type ?? 'chat'}:${idB ?? 'unknown'}`;
       const current = this._table.get(key) ?? 0;
       // Map delta [-30,+30] → [-5,+5] gain signal
       const signal  = Math.max(-5, Math.min(5, delta / 6));
       const updated = Math.max(BIAS_MIN, Math.min(BIAS_MAX, current + ALPHA * signal * 10));
       this._table.set(key, updated);
-    });
+    }));
   }
 }

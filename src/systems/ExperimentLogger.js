@@ -7,7 +7,12 @@ const NEGATIVE_TYPES = new Set(['argue', 'insult', 'confront', 'avoid', 'reject_
 // powers the live dashboard) but are NOT written to SQLite: in real saves they
 // were ~87% of all rows and ~80% of the event-log bytes, with little analytical
 // value, bloating the DB and every whole-file flush.
-const SKIP_PERSIST = new Set(['sim:action', 'relationship:graphChanged', 'wellbeing:evaluated']);
+const SKIP_PERSIST = new Set([
+  'sim:action',
+  'sim:actionOutcome',
+  'relationship:graphChanged',
+  'wellbeing:evaluated',
+]);
 const SOCIAL_INTERACTION_TYPES = new Set([
   'chat', 'joke', 'compliment', 'hug', 'argue', 'insult', 'apologize', 'forgive',
   'confront', 'avoid', 'ask_help', 'offer_help', 'comfort', 'gossip', 'flirt',
@@ -42,6 +47,15 @@ const EVENTS = [
   'career:callInSick',
   'household:purchase',
   'household:purchaseFailed',
+  'household:taskAssigned',
+  'household:taskStarted',
+  'household:taskCompleted',
+  'household:taskOverdue',
+  'household:taskBlocked',
+  'household:taskReassigned',
+  'household:taskDeferred',
+  'household:objectBroken',
+  'household:objectRepaired',
   'wellbeing:evaluated',
   'mood:change',
   'emotion:triggered',
@@ -50,6 +64,14 @@ const EVENTS = [
   'relationship:graphChanged',
   'need:crisis',
   'sim:action',
+  'sim:actionOutcome',
+  'sim:actionFailed',
+  'sim:actionCancelled',
+  'resource:waitStarted',
+  'resource:waitEnded',
+  'goal:created',
+  'goal:completed',
+  'goal:failed',
 ];
 
 export class ExperimentLogger {
@@ -212,6 +234,34 @@ export class ExperimentLogger {
         reasonNeed: payload.reasonNeed ?? payload.reason ?? '',
         score: payload.score ?? '',
         fundsAfter: payload.fundsAfter ?? '',
+      };
+    } else if (type.startsWith('household:object')) {
+      row = {
+        ...base,
+        instanceId: payload.instanceId ?? '',
+        objectId: payload.objectId ?? '',
+        label: payload.label ?? '',
+        simId: payload.simId ?? '',
+        taskId: payload.taskId ?? '',
+        source: payload.source ?? '',
+        conditionBefore: payload.conditionBefore ?? '',
+        conditionAfter: payload.conditionAfter ?? '',
+        uses: payload.uses ?? 0,
+        cost: payload.cost ?? payload.repairCost ?? 0,
+      };
+    } else if (type.startsWith('household:task')) {
+      row = {
+        ...base,
+        taskId: payload.id ?? payload.taskId ?? '',
+        taskType: payload.type ?? '',
+        label: payload.label ?? '',
+        simId: payload.assignedSimId ?? payload.simId ?? '',
+        targetId: payload.targetId ?? '',
+        status: payload.status ?? '',
+        attempts: payload.attempts ?? 0,
+        deadlineDay: payload.deadlineDay ?? '',
+        deadlineHour: payload.deadlineHour ?? '',
+        failureReason: payload.failureReason ?? '',
       };
     } else if (type === 'wellbeing:evaluated') {
       row = {

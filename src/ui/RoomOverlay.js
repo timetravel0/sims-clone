@@ -60,7 +60,7 @@ export class RoomOverlay {
     ctx.clearRect(0, 0, MAP_SIZE, MAP_SIZE);
 
     for (const room of (this._rd?.rooms ?? [])) {
-      const fillColor = ROOM_COLORS[room.type] ?? 'rgba(255,255,255,0.1)';
+      const fillColor = ROOM_COLORS[room.sizeType ?? room.type] ?? 'rgba(255,255,255,0.1)';
 
       // Fill tiles
       ctx.fillStyle = fillColor;
@@ -77,7 +77,7 @@ export class RoomOverlay {
       ctx.textAlign    = 'center';
       ctx.textBaseline = 'middle';
       const bonus = room.moodBonus >= 0 ? `+${room.moodBonus}` : `${room.moodBonus}`;
-      ctx.fillText(bonus, cx, cz);
+      ctx.fillText(room.label ? `${room.label} ${bonus}` : bonus, cx, cz);
     }
   }
 }

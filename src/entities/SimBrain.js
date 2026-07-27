@@ -36,7 +36,7 @@ export class SimBrain {
 
     // ── Adaptive AI subsystems ───────────────────────────────────────────────
     this.expBias      = new ExperientialBias(sim.id);
-    this.drift        = new PersonalityDrift(sim.personality);
+    this.drift        = new PersonalityDrift(sim.personality, sim.id);
     this.ctxNoise     = new ContextualNoise(
       sim.id,
       () => GameContext.game?.clock,
@@ -69,14 +69,33 @@ export class SimBrain {
     this._scheduleSuggestion = { type: 'furniture', id: furnitureId, bonus: priority * 5 };
   }
 
-  suggestSocial(priority) {
-    this._scheduleSuggestion = { type: 'social', bonus: priority * 4 };
+  suggestSocial(priority, options = {}) {
+    this._scheduleSuggestion = {
+      type: 'social',
+      bonus: priority * 4,
+      householdOnly: !!options.householdOnly,
+    };
+  }
+
+  clearScheduleSuggestion() {
+    this._scheduleSuggestion = null;
+  }
+
+  /** Shared, multi-day context supplied by HouseholdPlanner. */
+  setHouseholdDirective(directive) {
+    this._householdDirective = directive ? {
+      roles: [...(directive.roles ?? [])],
+      routine: { ...(directive.routine ?? {}) },
+      roomPolicy: { ...(directive.roomPolicy ?? {}) },
+      horizonEndDay: directive.horizonEndDay ?? null,
+      assignments: (directive.assignments ?? []).map(task => ({ ...task })),
+    } : null;
   }
 
   // ── Player override ──────────────────────────────────────────────────────
 
   override(actions) {
-    this._queue.clear();
+    this._queue.clear('player_override');
     const list = Array.isArray(actions) ? actions : [actions];
     this._queue.push(...list);
     this._playerOverride = true;
@@ -94,6 +113,10 @@ export class SimBrain {
         this._overrideTimer  = 0;
       }
     }
+
+    // A social interaction occupies both participants. The target pauses its
+    // current queue while the initiating SocialAction owns the joint activity.
+    if (this._sim._socialEngagedWith && !this._sim._socialActing) return;
 
     // Track last completed verb for recency penalty in UtilityAIPlanner
     const prevAction = this._queue._current;
@@ -122,7 +145,7 @@ export class SimBrain {
         p.neurotic > 0.4 &&
         tier === 'miserable' &&
         this._lastMoodTier !== 'miserable') {
-      this._queue.clear();
+      this._queue.clear('mood_crash');
     }
     this._lastMoodTier = tier;
 
@@ -133,11 +156,27 @@ export class SimBrain {
     // CookMeal/sleep/WalkTo etc. are not interrupted, so this can't thrash an in-progress
     // fix; once the need is met, bonding resumes on its normal cooldown.
     if (!this._playerOverride && !this._queue.isEmpty()) {
-      const label = this._queue._current?.label ?? '';
-      if (label.startsWith('Social') || label.startsWith('Idle')) {
-        const n = this._sim.needs.getAll();
-        if ((n.hunger ?? 100) < 16 || (n.bladder ?? 100) < 14 || (n.energy ?? 100) < 12) {
-          this._queue.clear();
+      const current = this._queue._current;
+      const label = current?.label ?? '';
+      const needs = this._sim.needs.getAll();
+      const critical = [
+        ['hunger', needs.hunger ?? 100, 16],
+        ['bladder', needs.bladder ?? 100, 14],
+        ['energy', needs.energy ?? 100, 12],
+      ].filter(([, value, threshold]) => value < threshold)
+        .sort((a, b) => a[1] - b[1]);
+
+      if (critical.length > 0) {
+        const freelyInterruptible = label.startsWith('Social') ||
+          label.startsWith('Idle') ||
+          current?._waiting;
+        const waitingNeed = current?._need;
+        const displacedByWorseNeed = label.startsWith('Wait for ') &&
+          critical.some(([need, value]) =>
+            need !== waitingNeed && value + 5 < (needs[waitingNeed] ?? 100));
+
+        if (freelyInterruptible || displacedByWorseNeed) {
+          this._queue.clear(`critical_need:${critical[0][0]}`);
         }
       }
     }
@@ -155,7 +194,21 @@ export class SimBrain {
       return;
     }
 
-    // 1b. Household bonding — periodically seek out a present housemate (biased to
+    // 1b. Due household assignments are commitments, not score suggestions.
+    // Physical crises above still preempt them; once safe, the assigned Sim must
+    // attempt the task and produce verifiable evidence before it is completed.
+    const householdPlanner = GameContext.game?.householdPlanner;
+    const assignment = householdPlanner?.getAssignmentFor?.(this._sim);
+    if (assignment) {
+      const assignmentActions = householdPlanner.actionsForAssignment?.(this._sim, assignment) ?? [];
+      if (assignmentActions.length > 0) {
+        this._sim.showBubble(`📋 ${assignment.label}`);
+        this._queue.push(...assignmentActions);
+        return;
+      }
+    }
+
+    // 1c. Household bonding — periodically seek out a present housemate (biased to
     // the most compatible) to spend time together. SocialAction walks to them, so
     // this is what produces household-to-household co-location; the social need is
     // already well supplied by visitors, so this is timer-driven, not need-driven.
@@ -223,6 +276,8 @@ export class SimBrain {
     const me = this._sim;
     const mates = game.sims.filter(s =>
       s.id !== me.id && !s._isVisitor && !s._atWork && !s._outing && (s.mesh?.visible ?? true) &&
+      !s._socialEngagedWith &&
+      (!s._socialReservedBy || s._socialReservedBy === me.id) &&
       (game.population?.isHouseholdMember?.(s.id) ?? true)
     );
     if (mates.length === 0) return null;
@@ -245,7 +300,9 @@ export class SimBrain {
     // Only sims actually present on the lot and free (not at work / out / hidden):
     // walking toward someone who isn't here is wasted motion.
     const others = game.sims.filter(s =>
-      s.id !== me.id && !s._atWork && !s._outing && (s.mesh?.visible ?? true)
+      s.id !== me.id && !s._atWork && !s._outing && (s.mesh?.visible ?? true) &&
+      !s._socialEngagedWith &&
+      (!s._socialReservedBy || s._socialReservedBy === me.id)
     );
     if (others.length === 0) return null;
     // Nearest present companion — closing the smallest distance maximises the
@@ -270,6 +327,7 @@ export class SimBrain {
       wellbeing  : this.wellbeing.serialise(),
       memory     : this.memory.serialise(),
       emotions   : this.emotions.serialise(),
+      householdDirective: this._householdDirective ?? null,
     };
   }
 
@@ -281,12 +339,17 @@ export class SimBrain {
     if (data.wellbeing)  this.wellbeing.restore(data.wellbeing);
     if (data.memory)     this.memory.restore(data.memory);
     if (data.emotions)   this.emotions.restore(data.emotions);
+    if (data.householdDirective) this.setHouseholdDirective(data.householdDirective);
   }
 
   destroy() {
+    this._queue.clear();
     this.drift.destroy();
     this.wellbeing.destroy();
     this.socialLearn.destroy();
+    this.goalSystem.destroy();
+    this.expBias.destroy();
+    this.memory.destroy();
     this.emotions.destroy();
   }
 }

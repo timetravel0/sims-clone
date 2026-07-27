@@ -8,15 +8,17 @@ import cfg from '../config/gameConfig.js';
 // mid-game. (Was a hardcoded 1440 = a day in 24 real minutes.)
 const dayDuration = () => cfg.time?.dayDurationSec ?? 1440;
 
+// `sun` is the directional sunlight tint per time of day: warm orange at the
+// horizons, near-white at noon, cool blue-grey while below the horizon.
 const SKY_COLORS = [
-  { t: 0.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15 }, // midnight
-  { t: 0.25, sky: new THREE.Color(0x1a1040), amb: 0.20 }, // pre-dawn
-  { t: 0.30, sky: new THREE.Color(0xff8c42), amb: 0.55 }, // sunrise
-  { t: 0.40, sky: new THREE.Color(0x87ceeb), amb: 0.75 }, // morning
-  { t: 0.60, sky: new THREE.Color(0x6ab4e8), amb: 0.90 }, // noon
-  { t: 0.75, sky: new THREE.Color(0xff6b35), amb: 0.65 }, // sunset
-  { t: 0.85, sky: new THREE.Color(0x1a0a30), amb: 0.25 }, // dusk
-  { t: 1.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15 }, // midnight again
+  { t: 0.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15, sun: new THREE.Color(0x445577) }, // midnight
+  { t: 0.25, sky: new THREE.Color(0x1a1040), amb: 0.20, sun: new THREE.Color(0x775544) }, // pre-dawn
+  { t: 0.30, sky: new THREE.Color(0xff8c42), amb: 0.55, sun: new THREE.Color(0xffa54f) }, // sunrise
+  { t: 0.40, sky: new THREE.Color(0x87ceeb), amb: 0.75, sun: new THREE.Color(0xffe9c4) }, // morning
+  { t: 0.60, sky: new THREE.Color(0x6ab4e8), amb: 0.90, sun: new THREE.Color(0xfff7e6) }, // noon
+  { t: 0.75, sky: new THREE.Color(0xff6b35), amb: 0.65, sun: new THREE.Color(0xff7a3d) }, // sunset
+  { t: 0.85, sky: new THREE.Color(0x1a0a30), amb: 0.25, sun: new THREE.Color(0x775555) }, // dusk
+  { t: 1.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15, sun: new THREE.Color(0x445577) }, // midnight again
 ];
 
 export class DayNightCycle {
@@ -30,7 +32,10 @@ export class DayNightCycle {
 
     this._sun = new THREE.DirectionalLight(0xfff0cc, 1.4);
     this._sun.castShadow = true;
-    this._sun.shadow.mapSize.set(2048, 2048);
+    // 1024² is the measured sweet spot on software WebGL — see the shadowMap
+    // note in Game._init(). The frustum below is ~60 units wide, so this is
+    // still ~17 texels per world unit.
+    this._sun.shadow.mapSize.set(1024, 1024);
     this._sun.shadow.camera.near = 0.5;
     this._sun.shadow.camera.far = 100;
     // Frustum wide enough to cover the exterior (street/garden), not just the lot.
@@ -80,11 +85,12 @@ export class DayNightCycle {
     const alpha = (t - a.t) / span;
     const sky = new THREE.Color().lerpColors(a.sky, b.sky, alpha);
     const amb = a.amb + (b.amb - a.amb) * alpha;
-    return { sky, amb };
+    const sun = new THREE.Color().lerpColors(a.sun, b.sun, alpha);
+    return { sky, amb, sun };
   }
 
   _apply() {
-    const { sky, amb } = this._lerpKeyframes(this.time);
+    const { sky, amb, sun } = this._lerpKeyframes(this.time);
     this._scene.background = sky;
     this._scene.fog.color = sky;
     this._ambient.intensity = amb;
@@ -93,13 +99,17 @@ export class DayNightCycle {
     const angle = this.time * Math.PI * 2 - Math.PI / 2;
     this._sun.position.set(Math.cos(angle) * 25, Math.sin(angle) * 25, 8);
     this._sun.intensity = Math.max(0, Math.sin(angle + Math.PI / 2)) * 1.4;
+    this._sun.color.copy(sun);
 
-    // Stars fade in at night
-    const nightness = this.time < 0.28 || this.time > 0.78
-      ? 1 - Math.min(1, Math.abs(this.time - (this.time < 0.5 ? 0.30 : 0.78)) * 10)
+    // 0 in full daylight (0.30–0.78), ramping to 1 within ~10% of a day
+    // outside it. Drives stars, moon and Exterior night dressing (lamps,
+    // lit windows, headlights). Previous formula inverted the ramp and left
+    // the stars invisible at midnight.
+    this.nightFactor = this.time < 0.30 ? Math.min(1, (0.30 - this.time) * 10)
+      : this.time > 0.78 ? Math.min(1, (this.time - 0.78) * 10)
       : 0;
-    this._stars.material.opacity = nightness;
-    this._moon.intensity = nightness * 0.3;
+    this._stars.material.opacity = this.nightFactor;
+    this._moon.intensity = this.nightFactor * 0.3;
   }
 
   update(dt) {

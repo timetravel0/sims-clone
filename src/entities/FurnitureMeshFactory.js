@@ -14,25 +14,35 @@
  */
 
 import * as THREE from 'three';
+import { woodTexture, fabricTexture } from '../world/procTextures.js';
+
+// Surface kinds for the optional `tex` argument on box()/cyl(). The textures are
+// greyscale, so they multiply the accent colour instead of replacing it — every
+// existing per-object palette still comes through.
+export const WOOD   = 'wood';
+export const FABRIC = 'fabric';
 
 // ─── Shared material cache ────────────────────────────────────────────────────
 const _matCache = new Map();
-function mat(hex, opts = {}) {
-  const key = `${hex}_${JSON.stringify(opts)}`;
+function mat(hex, opts = {}, tex = null) {
+  const key = `${hex}_${tex ?? ''}_${JSON.stringify(opts)}`;
   if (!_matCache.has(key)) {
-    _matCache.set(key, new THREE.MeshLambertMaterial({ color: hex, ...opts }));
+    const map = tex === WOOD ? woodTexture() : tex === FABRIC ? fabricTexture() : null;
+    _matCache.set(key, new THREE.MeshLambertMaterial({
+      color: hex, ...(map ? { map } : {}), ...opts,
+    }));
   }
   return _matCache.get(key);
 }
 
 // ─── Helpers ──────────────────────────────────────────────────────────────────
-function box(w, h, d, color, opts) {
-  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts));
+function box(w, h, d, color, opts, tex) {
+  const m = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), mat(color, opts, tex));
   m.castShadow = true; m.receiveShadow = true;
   return m;
 }
-function cyl(rt, rb, h, seg, color, opts) {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, opts));
+function cyl(rt, rb, h, seg, color, opts, tex) {
+  const m = new THREE.Mesh(new THREE.CylinderGeometry(rt, rb, h, seg), mat(color, opts, tex));
   m.castShadow = true;
   return m;
 }
@@ -57,7 +67,7 @@ function buildBed(accentColor) {
   const g = new THREE.Group();
 
   // Frame (dark wood)
-  const frame = box(0.88, 0.14, 0.88, 0x5d4037);
+  const frame = box(0.88, 0.14, 0.88, 0x5d4037, null, WOOD);
   add(g, frame, 0, 0.07, 0);
 
   // Legs ×4
@@ -69,19 +79,19 @@ function buildBed(accentColor) {
   }
 
   // Mattress
-  const mattress = box(0.78, 0.14, 0.82, accentColor ?? 0x7fb3d3);
+  const mattress = box(0.78, 0.14, 0.82, accentColor ?? 0x7fb3d3, null, FABRIC);
   add(g, mattress, 0, 0.21, 0.02);
 
   // Pillow
-  const pillow = box(0.32, 0.07, 0.2, 0xf5f5f5);
+  const pillow = box(0.32, 0.07, 0.2, 0xf5f5f5, null, FABRIC);
   add(g, pillow, 0, 0.29, -0.28);
 
   // Headboard (tall slab)
-  const headboard = box(0.82, 0.44, 0.08, 0x5d4037);
+  const headboard = box(0.82, 0.44, 0.08, 0x5d4037, null, WOOD);
   add(g, headboard, 0, 0.36, -0.44);
 
   // Footboard (shorter)
-  const footboard = box(0.82, 0.2, 0.06, 0x5d4037);
+  const footboard = box(0.82, 0.2, 0.06, 0x5d4037, null, WOOD);
   add(g, footboard, 0, 0.21, 0.44);
 
   return g;
@@ -174,27 +184,27 @@ function buildCouch(accentColor) {
   const dark   = 0x7a5c3a;
 
   // Seat base
-  const seat = box(0.88, 0.18, 0.44, fabric);
+  const seat = box(0.88, 0.18, 0.44, fabric, null, FABRIC);
   add(g, seat, 0, 0.28, 0.06);
 
   // Seat cushions ×2 (seam gap)
   for (const cx of [-0.22, 0.22]) {
-    const cush = box(0.4, 0.1, 0.38, fabric);
+    const cush = box(0.4, 0.1, 0.38, fabric, null, FABRIC);
     add(g, cush, cx, 0.38, 0.06);
   }
 
   // Back rest
-  const back = box(0.88, 0.32, 0.12, fabric);
+  const back = box(0.88, 0.32, 0.12, fabric, null, FABRIC);
   add(g, back, 0, 0.51, -0.2);
 
   // Back cushions ×2
   for (const cx of [-0.22, 0.22]) {
-    const bc = box(0.4, 0.26, 0.1, fabric);
+    const bc = box(0.4, 0.26, 0.1, fabric, null, FABRIC);
     add(g, bc, cx, 0.5, -0.2);
   }
 
   // Armrests
-  const arm = box(0.1, 0.32, 0.5, dark);
+  const arm = box(0.1, 0.32, 0.5, dark, null, FABRIC);
   add(g, arm.clone(), -0.44, 0.44, -0.06);
   add(g, arm, 0.44, 0.44, -0.06);
 
@@ -296,21 +306,21 @@ function buildBookshelf(accentColor) {
   const wood = accentColor ?? 0x8d6e63;
 
   // Back panel
-  const back = box(0.72, 1.1, 0.06, wood);
+  const back = box(0.72, 1.1, 0.06, wood, null, WOOD);
   add(g, back, 0, 0.55, -0.32);
 
   // Left/right sides
-  const side = box(0.06, 1.1, 0.6, wood);
+  const side = box(0.06, 1.1, 0.6, wood, null, WOOD);
   add(g, side.clone(), -0.37, 0.55, 0);
   add(g, side, 0.37, 0.55, 0);
 
   // Bottom
-  const base = box(0.72, 0.06, 0.6, wood);
+  const base = box(0.72, 0.06, 0.6, wood, null, WOOD);
   add(g, base, 0, 0.03, 0);
 
   // Shelves ×3
   for (const sy of [0.32, 0.64, 0.94]) {
-    const shelf = box(0.72, 0.04, 0.58, wood);
+    const shelf = box(0.72, 0.04, 0.58, wood, null, WOOD);
     add(g, shelf, 0, sy, 0);
   }
 
@@ -350,7 +360,7 @@ function buildDesk(accentColor) {
   }
 
   // Desktop surface
-  const top = box(0.78, 0.05, 0.5, wood);
+  const top = box(0.78, 0.05, 0.5, wood, null, WOOD);
   add(g, top, 0, 0.645, 0);
 
   // Monitor base
@@ -385,11 +395,11 @@ function buildPiano(accentColor) {
   const ivory     = 0xf8f4e8;
 
   // Body
-  const body = box(0.82, 0.56, 0.52, bodyColor);
+  const body = box(0.82, 0.56, 0.52, bodyColor, null, WOOD);
   add(g, body, 0, 0.36, 0);
 
   // Lid (angled slab on top — slightly larger, offset)
-  const lid = box(0.84, 0.04, 0.54, bodyColor);
+  const lid = box(0.84, 0.04, 0.54, bodyColor, null, WOOD);
   lid.rotation.x = -0.15;
   add(g, lid, 0, 0.66, -0.04);
 
@@ -483,7 +493,7 @@ function buildWorkbench(accentColor) {
   }
 
   // Work surface
-  const top = box(0.76, 0.06, 0.5, wood);
+  const top = box(0.76, 0.06, 0.5, wood, null, WOOD);
   add(g, top, 0, 0.62, 0);
 
   // Pegboard back panel
@@ -557,13 +567,13 @@ function buildSink(accent) {
 function buildDiningTable(accent) {
   const g = new THREE.Group();
   const wood = accent ?? 0x8d6e63;
-  add(g, box(0.95, 0.06, 0.6, wood), 0, 0.6, 0);
+  add(g, box(0.95, 0.06, 0.6, wood, null, WOOD), 0, 0.6, 0);
   for (const [lx, lz] of [[-0.4,-0.24],[0.4,-0.24],[-0.4,0.24],[0.4,0.24]]) {
     const leg = cyl(0.04, 0.04, 0.58, 6, 0x5d4037); leg.position.set(lx, 0.29, lz); g.add(leg);
   }
   for (const cz of [-0.42, 0.42]) {
-    add(g, box(0.3, 0.04, 0.3, 0x6d4c41), 0, 0.34, cz);
-    add(g, box(0.3, 0.3, 0.04, 0x6d4c41), 0, 0.5, cz + (cz < 0 ? -0.13 : 0.13));
+    add(g, box(0.3, 0.04, 0.3, 0x6d4c41, null, WOOD), 0, 0.34, cz);
+    add(g, box(0.3, 0.3, 0.04, 0x6d4c41, null, WOOD), 0, 0.5, cz + (cz < 0 ? -0.13 : 0.13));
   }
   return g;
 }
@@ -572,8 +582,8 @@ function buildDiningTable(accent) {
 function buildBar(accent) {
   const g = new THREE.Group();
   const wood = accent ?? 0x6d4c41;
-  add(g, box(0.9, 0.7, 0.4, wood), 0, 0.35, -0.05);
-  add(g, box(1.0, 0.06, 0.56, 0x8d6e63), 0, 0.71, 0.02);
+  add(g, box(0.9, 0.7, 0.4, wood, null, WOOD), 0, 0.35, -0.05);
+  add(g, box(1.0, 0.06, 0.56, 0x8d6e63, null, WOOD), 0, 0.71, 0.02);
   const rail = cyl(0.02, 0.02, 0.9, 6, 0xbbbbbb); rail.rotation.z = Math.PI / 2;
   add(g, rail, 0, 0.12, 0.22);
   for (const sx of [-0.28, 0.28]) {
@@ -587,22 +597,88 @@ function buildBar(accent) {
 function buildChess(accent) {
   const g = new THREE.Group();
   add(g, cyl(0.06, 0.1, 0.4, 8, 0x5d4037), 0, 0.2, 0);
-  add(g, box(0.5, 0.05, 0.5, accent ?? 0x8d6e63), 0, 0.43, 0);
+  add(g, box(0.5, 0.05, 0.5, accent ?? 0x8d6e63, null, WOOD), 0, 0.43, 0);
   add(g, box(0.46, 0.012, 0.46, 0xf0f0e0), 0, 0.46, 0);
   for (const [px, pz, col] of [[-0.15,-0.15,0x222222],[0.12,0.1,0xeeeeee],[0.0,-0.05,0x222222]])
     add(g, cyl(0.03, 0.04, 0.1, 8, col), px, 0.51, pz);
   return g;
 }
 
-/** LAMP — base disc + pole + conical shade + glowing bulb */
+/** LAMP (table lamp) — base disc + pole + conical shade + bulb */
 function buildLamp(accent) {
   const g = new THREE.Group();
   add(g, cyl(0.14, 0.16, 0.04, 12, 0x444444), 0, 0.02, 0);
   add(g, cyl(0.02, 0.02, 0.9, 6, 0x888888), 0, 0.47, 0);
-  const shade = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 12, 1, true),
-    mat(accent ?? 0xffe082, { side: THREE.DoubleSide })); shade.position.y = 0.98; shade.castShadow = true;
-  g.add(shade);
-  add(g, sphere(0.06, 8, 8, 0xfff59d, { emissive: 0xffee58, emissiveIntensity: 0.9 }), 0, 0.92, 0);
+  const cone = new THREE.Mesh(new THREE.ConeGeometry(0.18, 0.22, 12, 1, true),
+    mat(accent ?? 0xffe082, SHADE_OPTS));
+  cone.position.y = 0.98; cone.castShadow = true;
+  // Shade and bulb now glow only after dusk (InteriorLighting drives them)
+  // instead of being permanently emissive in broad daylight.
+  g.add(shade(cone));
+  shade(add(g, sphere(0.06, 8, 8, 0xfff59d, { emissive: 0x000000 }), 0, 0.92, 0));
+  return g;
+}
+
+/**
+ * Marks a mesh as a lamp shade / bulb: InteriorLighting collects these
+ * materials into a Set and fades their emissive up after dusk. Shades of the
+ * same colour share one material via the `mat()` cache, so a house full of
+ * identical lamps costs one emissive write, not one per lamp.
+ */
+function shade(mesh) {
+  mesh.userData.lightShade = true;
+  return mesh;
+}
+const SHADE_OPTS = { emissive: 0x000000, side: THREE.DoubleSide };
+
+/** FLOOR LAMP — weighted base + slim stem + large drum shade (uplighter) */
+function buildFloorLamp(accent) {
+  const g = new THREE.Group();
+  add(g, cyl(0.17, 0.2, 0.05, 14, 0x4e4a45), 0, 0.025, 0);
+  add(g, cyl(0.025, 0.025, 1.2, 6, 0x9a958c), 0, 0.62, 0);
+  const drum = new THREE.Mesh(
+    new THREE.CylinderGeometry(0.21, 0.24, 0.28, 14, 1, true),
+    mat(accent ?? 0xf2e4c0, SHADE_OPTS),
+  );
+  drum.position.y = 1.34;
+  g.add(shade(drum));
+  // Bulb inside, and a disc closing the top of the drum.
+  shade(add(g, sphere(0.06, 8, 6, 0xfff6d8, { emissive: 0x000000 }), 0, 1.3, 0));
+  // The disc closing the drum has to glow too: unlit it reads as a black lid
+  // from the isometric view, which is the angle the player always sees.
+  shade(add(g, cyl(0.21, 0.21, 0.015, 14, 0xf2ead2, SHADE_OPTS), 0, 1.475, 0));
+  return g;
+}
+
+/**
+ * CEILING LAMP — flush dome hung just under the eaves.
+ * The lot's walls are only 1.5 tiles tall, so a pendant on a long cord would
+ * sit at head height; this stays flat against the ceiling line instead.
+ */
+function buildCeilingLamp(accent) {
+  const g = new THREE.Group();
+  add(g, cyl(0.04, 0.04, 0.1, 6, 0xb4aea4), 0, 1.48, 0);           // stub cord
+  add(g, cyl(0.08, 0.08, 0.025, 10, 0xa39d93), 0, 1.53, 0);        // ceiling rose
+  const dome = new THREE.Mesh(
+    new THREE.SphereGeometry(0.26, 14, 8, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48),
+    mat(accent ?? 0xf6efdc, SHADE_OPTS),
+  );
+  dome.position.y = 1.4;
+  g.add(shade(dome));
+  return g;
+}
+
+/** WALL SCONCE — backplate + arm + half-shade, hung high on a wall */
+function buildWallSconce(accent) {
+  const g = new THREE.Group();
+  add(g, box(0.16, 0.24, 0.05, 0x6f6a63), 0, 1.12, -0.42);
+  add(g, cyl(0.02, 0.02, 0.16, 6, 0x8d8880), 0, 1.16, -0.34).rotation.x = Math.PI / 2;
+  const cup = new THREE.Mesh(
+    new THREE.SphereGeometry(0.15, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.55),
+    mat(accent ?? 0xf0e6cf, SHADE_OPTS),
+  );
+  cup.position.set(0, 1.16, -0.24);
+  g.add(shade(cup));
   return g;
 }
 
@@ -656,7 +732,7 @@ function buildGadget(accent) {
 function buildStool(accent) {
   const g = new THREE.Group();
   const c = accent ?? 0x8d6e63;
-  add(g, cyl(0.2, 0.2, 0.07, 16, c), 0, 0.45, 0);
+  add(g, cyl(0.2, 0.2, 0.07, 16, c, null, FABRIC), 0, 0.45, 0);
   for (const [lx, lz] of [[-0.13,-0.13],[0.13,-0.13],[-0.13,0.13],[0.13,0.13]]) {
     const leg = cyl(0.02, 0.02, 0.42, 6, 0x5d4037); leg.position.set(lx, 0.21, lz); g.add(leg);
   }
@@ -679,14 +755,14 @@ function buildSculpture(accent) {
 function buildRecliner(accent) {
   const g = new THREE.Group();
   const c = accent ?? 0x8d6e63;
-  add(g, box(0.6, 0.16, 0.6, c), 0, 0.22, 0.05);
-  const back = box(0.6, 0.5, 0.14, c); back.rotation.x = -0.4; add(g, back, 0, 0.45, -0.28);
-  add(g, box(0.6, 0.12, 0.25, c), 0, 0.16, 0.42);
+  add(g, box(0.6, 0.16, 0.6, c, null, FABRIC), 0, 0.22, 0.05);
+  const back = box(0.6, 0.5, 0.14, c, null, FABRIC); back.rotation.x = -0.4; add(g, back, 0, 0.45, -0.28);
+  add(g, box(0.6, 0.12, 0.25, c, null, FABRIC), 0, 0.16, 0.42);
   for (const [lx, lz] of [[-0.26,-0.2],[0.26,-0.2],[-0.26,0.28],[0.26,0.28]]) {
     const leg = cyl(0.03, 0.03, 0.16, 6, 0x4e342e); leg.position.set(lx, 0.08, lz); g.add(leg);
   }
-  add(g, box(0.1, 0.3, 0.5, c), -0.34, 0.3, 0);
-  add(g, box(0.1, 0.3, 0.5, c), 0.34, 0.3, 0);
+  add(g, box(0.1, 0.3, 0.5, c, null, FABRIC), -0.34, 0.3, 0);
+  add(g, box(0.1, 0.3, 0.5, c, null, FABRIC), 0.34, 0.3, 0);
   return g;
 }
 
@@ -722,6 +798,9 @@ const BUILDERS = {
   bar          : buildBar,
   chess        : buildChess,
   lamp         : buildLamp,
+  floor_lamp   : buildFloorLamp,
+  ceiling_lamp : buildCeilingLamp,
+  wall_sconce  : buildWallSconce,
   phone        : buildPhone,
   fire_pit     : buildFirePit,
   hot_tub      : buildHotTub,

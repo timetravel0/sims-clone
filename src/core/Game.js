@@ -11,6 +11,7 @@ import { budgetSystem }        from '../systems/BudgetSystem.js';
 import { RoomOverlay }         from '../ui/RoomOverlay.js';
 import { DayNightCycle }       from '../world/DayNightCycle.js';
 import { Exterior }            from '../world/Exterior.js';
+import { InteriorLighting }   from '../world/InteriorLighting.js';
 import { GameLoop }            from './GameLoop.js';
 import { bus }                 from './EventBus.js';
 import { memorySystem }        from '../systems/MemorySystem.js';
@@ -49,6 +50,7 @@ import { EmoteRenderer }       from '../systems/EmoteRenderer.js';
 import { SkillPanel }          from '../ui/SkillPanel.js';
 import { PhonePanel }          from '../ui/PhonePanel.js';
 import { SIM_DEFS, TRAIT_AXIS, STARTER_CAREERS } from '../config/defaultPopulation.js';
+import { DEFAULT_HOUSE_ROOMS, DEFAULT_HOUSE_WALLS } from '../config/defaultScenario.js';
 import cfg                      from '../config/gameConfig.js';
 import { ObjectRegistry }      from '../systems/ObjectRegistry.js';
 import { GameContext }         from './GameContext.js';
@@ -76,6 +78,8 @@ function creatorDefToSimDef(def) {
     },
   };
 }
+
+const SHADOW_REFRESH_FRAMES = 8;
 
 export class Game {
   constructor(container, opts = {}) {
@@ -263,9 +267,23 @@ export class Game {
     this._renderer.setPixelRatio(window.devicePixelRatio);
     this._renderer.setSize(window.innerWidth, window.innerHeight);
     this._renderer.shadowMap.enabled = true;
-    this._renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-    this._renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this._renderer.toneMappingExposure = 1.2;
+    // Measured on software WebGL (SwiftShader, 1440×900, sim paused): the whole
+    // frame was 20.4 ms of which 15.3 ms was the shadow pass. 2048² PCFSoft →
+    // 1024² PCF brings the frame to 10.5 ms with no visible loss at this zoom —
+    // only the exterior receives shadows, the interior is deliberately flat.
+    this._renderer.shadowMap.type = THREE.PCFShadowMap;
+    // The sun crosses the sky over minutes, so re-rendering the shadow map on
+    // every frame re-draws ~700 objects to produce a near-identical texture.
+    // Refresh it on a fixed cadence instead (see _render).
+    this._renderer.shadowMap.autoUpdate = false;
+    this._renderer.shadowMap.needsUpdate = true;
+    this._shadowTick = 0;
+    // Khronos PBR Neutral over ACES: ACES desaturated the whole palette (grass
+    // read grey-green, the parquet muddy) for filmic highlight roll-off this
+    // scene never needs — nothing here is HDR-bright. Neutral keeps the
+    // saturated Sims-style palette and still clamps highlights safely.
+    this._renderer.toneMapping = THREE.NeutralToneMapping;
+    this._renderer.toneMappingExposure = 1.15;
     this._container.appendChild(this._renderer.domElement);
 
     // ── Scene & lights ────────────────────────────────────────────────────
@@ -282,11 +300,22 @@ export class Game {
     this._scene.add(hemi, dir);
     // Keep ref to directional light for weather modulation
     this._dirLight = dir;
+    // Both of these are scaled by time of day in _applyNightLighting(); the
+    // day/night endpoint colours are pre-allocated so that runs alloc-free.
+    this._hemi            = hemi;
+    this._hemiDay         = new THREE.Color(0xbfd9ff);
+    this._hemiNight       = new THREE.Color(0x33456e);
+    this._hemiGroundDay   = new THREE.Color(0x5d4a36);
+    this._hemiGroundNight = new THREE.Color(0x1d2033);
+    this._fillBase        = { color: 0xffd580, intensity: 0.55 };
 
     // ── World ─────────────────────────────────────────────────────────────
     this.world = new World(this._scene);
     // Decorative surroundings (garden/street/cars) — browser-only view layer.
     this._exterior = new Exterior(this._scene, this.world);
+    // Working indoor lamps (see InteriorLighting): shades glow and a small pool
+    // of point lights follows the Sims after dusk.
+    this._interiorLighting = new InteriorLighting(this._scene, this.world);
     this._extClock = new THREE.Clock();
 
     // ── Camera ────────────────────────────────────────────────────────────
@@ -324,7 +353,9 @@ export class Game {
     this.budgetSystem    = budgetSystem;
     this.wallManager     = new WallManager(this._scene, this.world.tilemap);
     this.world.wallManager = this.wallManager;   // reachable by Sim/Action pathfinding
-    this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager);
+    this.wallManager.restore(DEFAULT_HOUSE_WALLS);
+    this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
+    this.roomDetector.analyse();
     this._buildWalls     = new BuildModeWalls(this.buildMode, this.wallManager, this._scene, this._renderer, this._camera, this.world);
     this._contextMenu    = new ContextMenu(this, this._renderer);
     this.ageSystem       = new AgeSystem(this.sims);
@@ -352,8 +383,10 @@ export class Game {
     // React to weather light updates
     this._listen('weather:lightUpdate', ({ light, intensity }) => {
       if (!light) return;
-      this._dirLight.color.setHex(light.skyColor);
-      this._dirLight.intensity = light.mult * intensity * 1.2 + 0.2;
+      // Weather sets the base; _applyNightLighting re-applies it scaled by the
+      // day/night factor (invalidating its cache so the next frame picks it up).
+      this._fillBase = { color: light.skyColor, intensity: light.mult * intensity * 1.2 + 0.2 };
+      this._nightLightT = null;
     });
 
     // ── Expose globally for UI panels ─────────────────────────────────────
@@ -478,8 +511,43 @@ export class Game {
   _render() {
     // Street life runs on real time (clamped so a backgrounded tab doesn't
     // teleport cars) — independent of sim speed and pause, it's decorative.
-    this._exterior?.update(Math.min(this._extClock?.getDelta() ?? 0, 0.1));
+    const realDt = Math.min(this._extClock?.getDelta() ?? 0, 0.1);
+    this._exterior?.update(realDt);
+    // One shadow refresh every 8 frames — imperceptible on soft outdoor shadows.
+    if ((this._shadowTick = (this._shadowTick + 1) % SHADOW_REFRESH_FRAMES) === 0) {
+      this._renderer.shadowMap.needsUpdate = true;
+    }
+    const night = this.dayNight?.nightFactor ?? 0;
+    this._exterior?.setNight(night);
+    this._interiorLighting?.update(night, realDt, this.sims);
+    this._applyNightLighting(night);
     this._renderer.render(this._scene, this._camera.camera);
+  }
+
+  /**
+   * Folds the day/night factor into the two lights DayNightCycle does not own:
+   * the hemisphere bounce and the weather fill light. Without this they stayed
+   * at full daylight strength, so midnight rendered as a brightly lit lawn.
+   * Weather still owns the fill light's base colour/intensity (see
+   * `weather:lightUpdate`); this only scales it by time of day.
+   *
+   * @param {number} f night factor, 0 = full day … 1 = deep night
+   */
+  _applyNightLighting(f) {
+    const t = Math.min(1, Math.max(0, f));
+    if (t === this._nightLightT) return;   // no per-frame work when unchanged
+    this._nightLightT = t;
+    if (this._hemi) {
+      // Floor: interiors must stay readable at night — this is a life sim, not
+      // a horror game, and the interior has no lights of its own.
+      this._hemi.intensity = 0.45 - 0.29 * t;
+      this._hemi.color.copy(this._hemiDay).lerp(this._hemiNight, t);
+      this._hemi.groundColor.copy(this._hemiGroundDay).lerp(this._hemiGroundNight, t);
+    }
+    if (this._dirLight && this._fillBase) {
+      this._dirLight.color.setHex(this._fillBase.color);
+      this._dirLight.intensity = this._fillBase.intensity * (1 - 0.78 * t);
+    }
   }
 
   _setupInput() {
@@ -510,7 +578,10 @@ export class Game {
       // Ground click → move selected sim
       const groundHits = raycaster.intersectObjects(this.world.groundMeshes);
       if (groundHits.length > 0 && this.selectedSim) {
-        const { gridX, gridZ } = groundHits[0].object.userData;
+        // The floor is one merged plane, so the cell comes from the hit point —
+        // the same rounding every other ground raycast in the codebase uses.
+        const gridX = Math.round(groundHits[0].point.x);
+        const gridZ = Math.round(groundHits[0].point.z);
         this.selectedSim.brain.override([new WalkToAction(this.selectedSim, this.world, gridX, gridZ)]);
       }
     });
@@ -558,6 +629,7 @@ export class Game {
     const i = this.sims.indexOf(sim);
     if (i < 0) return;
     this.sims.splice(i, 1);
+    sim.brain?.destroy?.();
     this._scene.remove(sim.mesh);
     this.world.releaseCellFor(sim.id);
     if (this.selectedSim === sim) {

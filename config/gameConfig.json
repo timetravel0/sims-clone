@@ -30,6 +30,13 @@
   "world": {
     "meanness": 1
   },
+  "render": {
+    "interiorLightPool": 1
+  },
+  "careers": {
+    "jobSearchChancePerDay": 0.5,
+    "jobSearchHours": [8, 18]
+  },
   "needDecay": {
     "hunger": 2,
     "energy": 2,
@@ -202,6 +209,27 @@
         "status": 5
       },
       "price": 120
+    },
+    "floor_lamp": {
+      "utility": {
+        "room": 18,
+        "status": 6
+      },
+      "price": 180
+    },
+    "ceiling_lamp": {
+      "utility": {
+        "room": 22,
+        "status": 8
+      },
+      "price": 240
+    },
+    "wall_sconce": {
+      "utility": {
+        "room": 12,
+        "status": 5
+      },
+      "price": 95
     },
     "treadmill": {
       "utility": {
