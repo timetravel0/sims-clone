@@ -10,6 +10,8 @@ export default defineConfig({
   reporter: [['list']],
   use: {
     baseURL: 'http://127.0.0.1:1420',
+    // Optional: use a browser that is already installed instead of Playwright's own.
+    ...(process.env.PW_CHROMIUM ? { launchOptions: { executablePath: process.env.PW_CHROMIUM } } : {}),
     trace: 'retain-on-failure',
     screenshot: 'only-on-failure',
   },

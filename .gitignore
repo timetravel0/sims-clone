@@ -1,7 +1,6 @@
 node_modules/
 dist/
 .chrome-app/
-package-lock.json
 .DS_Store
 headless-runs/
 .data/
@@ -28,3 +27,5 @@ secrets.json
 CCGS Skill Testing Framework/
 CLAUDE.md
 
+test-results/
+playwright-report/
