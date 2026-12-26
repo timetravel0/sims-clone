@@ -26,7 +26,7 @@ test.describe('save slot panel: metadata, overwrite, delete', () => {
     expect(hasUndefinedText(info), `slot info shows "undefined": ${info}`).toBe(false);
     expect(/\bNaN\b/.test(info), `slot info shows "NaN": ${info}`).toBe(false);
     expect(info).toContain(householdName);
-    expect(info).toMatch(/\d+ Sim/);
+    expect(info).toMatch(/\d+ Resident/);
 
     // ── Overwrite: same button again (no confirm dialog for saves) ──
     await card.locator('.ss-save').click();

@@ -9,7 +9,7 @@ test('a household saved under the old file name still opens', async ({ page }) =
   await page.locator('#btn-save').click();
   await page.locator('.ss-save').last().click();
   await page.waitForTimeout(1500);
-  await page.goto('/version.json').catch(() => {});
+  await page.goto('/package.json');          // same origin, without the game holding the file
   await page.evaluate(async () => {
     const dir = await navigator.storage.getDirectory();
     const bytes = await (await (await dir.getFileHandle('mulis.sqlite')).getFile()).arrayBuffer();
