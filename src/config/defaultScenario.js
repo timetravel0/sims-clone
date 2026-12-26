@@ -78,9 +78,10 @@ export const DEFAULT_HOUSE_WINDOWS = [
   { side: 'south', at: 11 },   // bathroom
 ];
 
-// Default house furniture — the MINIMAL but COMPLETE starter set: one object per
-// function so a new family can satisfy every need and train every skill out of
-// the box, organised by functional zone. Consumed by World._placeFurniture.
+// Default house furniture — a complete, lived-in starter home: every need and every
+// skill covered out of the box, with the pieces a room needs to read as itself (a
+// sofa rather than a seat, a run of worktop, two beds, a washbasin), organised by
+// functional zone. Consumed by World._placeFurniture.
 //
 //   need coverage:  energy, hunger, bladder, hygiene, comfort, fun, room (+ social
 //                   via social:true objects); food lifecycle (storage→prep→cook→
@@ -97,25 +98,38 @@ export const DEFAULT_HOUSE_FURNITURE = [
   { id: 'counter',gx: 2,  gz: 1,  rot: 0, color: 0xbcaaa4 },
   { id: 'stove',  gx: 3,  gz: 1,  rot: 0, color: 0x9e9e9e },
   { id: 'sink',   gx: 4,  gz: 1,  rot: 0, color: 0xcfd8dc },
+  // Worktop continues along the hallway wall; two tables pushed together seat the family.
+  { id: 'counter',gx: 4,  gz: 4,  rot: 3, color: 0xbcaaa4 },
+  { id: 'counter',gx: 4,  gz: 5,  rot: 3, color: 0xbcaaa4 },
   { id: 'dining_table', gx: 2, gz: 4, rot: 0, color: 0x795548, needTarget: 'hunger', restoreRate: 25 },
+  { id: 'dining_table', gx: 1, gz: 4, rot: 0, color: 0x795548, needTarget: 'hunger', restoreRate: 25 },
   { id: 'ceiling_lamp', gx: 2, gz: 3, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
   // ── Living: couch against the east wall facing the TV across the room ──
   { id: 'couch',  gx: 14, gz: 4,  rot: 3, color: 0xc9a96e, needTarget: 'comfort', restoreRate: 20 },
+  { id: 'couch',  gx: 14, gz: 5,  rot: 3, color: 0xc9a96e, needTarget: 'comfort', restoreRate: 20 },
   { id: 'tv',     gx: 10, gz: 4,  rot: 1, color: 0x1a1a2e, needTarget: 'fun',     restoreRate: 20 },
   { id: 'piano',  gx: 8,  gz: 1,  rot: 0, color: 0x212121, needTarget: 'fun',     restoreRate: 25 },
   { id: 'phone',  gx: 12, gz: 1,  rot: 0, color: 0x455a64, needTarget: 'social',  restoreRate: 0 },
   { id: 'desk',   gx: 8,  gz: 8,  rot: 0, color: 0xa1887f, needTarget: 'fun',     restoreRate: 10 },
   { id: 'workbench', gx: 10, gz: 8, rot: 0, color: 0x90a4ae, needTarget: 'fun',   restoreRate: 10 },
+  { id: 'bookshelf', gx: 10, gz: 1, rot: 0, color: 0x8d6e63, needTarget: 'fun',   restoreRate: 12 },
+  { id: 'floor_lamp',   gx: 14, gz: 2, rot: 3, color: 0xf2e4c0, needTarget: 'room', restoreRate: 12 },
   { id: 'floor_lamp',   gx: 13, gz: 7, rot: 0, color: 0xf2e4c0, needTarget: 'room', restoreRate: 12 },
   { id: 'ceiling_lamp', gx: 11, gz: 5, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
-  // ── Bedroom: bed against the west wall, facing into the room ──
-  { id: 'bed',    gx: 1,  gz: 9,  rot: 1, color: 0x6b9ac4, needTarget: 'energy',  restoreRate: 30 },
+  // ── Bedroom: headboards to the west wall; one tile stands free behind each bed
+  //    because a lying Sim is longer than a tile ──
+  { id: 'bed',    gx: 2,  gz: 9,  rot: 1, color: 0x6b9ac4, needTarget: 'energy',  restoreRate: 30 },
   { id: 'lamp',   gx: 1,  gz: 11, rot: 1, color: 0xffdd88, needTarget: 'room',    restoreRate: 10 },
+  { id: 'bed',    gx: 2,  gz: 13, rot: 1, color: 0xb98a94, needTarget: 'energy',  restoreRate: 30 },
+  { id: 'bookshelf', gx: 4, gz: 8, rot: 3, color: 0x8d6e63, needTarget: 'fun',    restoreRate: 12 },
+  { id: 'ceiling_lamp', gx: 3, gz: 10, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
   { id: 'treadmill', gx: 4, gz: 13, rot: 2, color: 0xb0bec5, needTarget: 'comfort', restoreRate: 8 },
   // ── Bathroom: fixtures against the south wall ──
   { id: 'toilet', gx: 8,  gz: 14, rot: 2, color: 0xf0f0e8, needTarget: 'bladder', restoreRate: 60 },
   { id: 'shower', gx: 11, gz: 14, rot: 2, color: 0xa8d8ea, needTarget: 'hygiene', restoreRate: 35 },
+  { id: 'sink',   gx: 9,  gz: 14, rot: 2, color: 0xcfd8dc },
   { id: 'ceiling_lamp', gx: 9, gz: 12, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
+  { id: 'ceiling_lamp', gx: 13, gz: 12, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
   // ── Hallway light ──
   { id: 'ceiling_lamp', gx: 6, gz: 7, rot: 0, color: 0xf6efdc, needTarget: 'room', restoreRate: 14 },
 ];

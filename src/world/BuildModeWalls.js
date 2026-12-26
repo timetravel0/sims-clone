@@ -103,7 +103,7 @@ export class BuildModeWalls {
 
     const color = this._canAfford() ? (this._tool === 'wall' ? GHOST_WALL_COLOR : GHOST_DOOR_COLOR) : GHOST_BAD_COLOR;
     const geo   = new THREE.BoxGeometry(1.0, 1.8, 0.1);
-    const mat   = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.5 });
+    const mat   = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.5 });
     this._ghost = new THREE.Mesh(geo, mat);
 
     const mx   = (ax + gx) / 2;
@@ -122,7 +122,7 @@ export class BuildModeWalls {
     const available = this._world.isCellAvailable(gx, gz);
     const color = available ? (f.color ?? 0x88ff88) : GHOST_BAD_COLOR;
     const geo = new THREE.BoxGeometry(0.8, 0.6, 0.8);
-    const mat = new THREE.MeshLambertMaterial({ color, transparent: true, opacity: 0.55 });
+    const mat = new THREE.MeshStandardMaterial({ color, transparent: true, opacity: 0.55 });
     this._ghost = new THREE.Mesh(geo, mat);
     this._ghost.position.set(gx, 0.3, gz);
     this._scene.add(this._ghost);

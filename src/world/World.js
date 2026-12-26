@@ -5,16 +5,6 @@ import { DoorManager } from './DoorManager.js';
 import { DEFAULT_HOUSE_FURNITURE } from '../config/defaultScenario.js';
 import { bus } from '../core/EventBus.js';
 import { ObjectRegistry } from '../systems/ObjectRegistry.js';
-import { parquetTexture, plasterTexture } from './procTextures.js';
-import { buildInteriorDecor } from './InteriorDecor.js';
-
-// Warm parquet in two alternating tones + cream plaster walls — the previous
-// near-black palette read as a void, not a home.
-const FLOOR_COLOR     = 0x8a6b4f;
-const FLOOR_COLOR_ALT = 0x7a5d44;
-const WALL_COLOR      = 0xa89684;
-const CORNICE_COLOR   = 0x7a4a3a;
-const BASEBOARD_COLOR = 0x4a3527;
 
 export class World {
   constructor(scene) {
@@ -25,7 +15,6 @@ export class World {
     this.furniture    = [];
     this._cellReservations = new Map();
     this._furnitureWaiters = new Map();
-    this._wallMeshes = new Map();   // "x,z" → mesh (perimeter/grid walls)
     this._expansions = [];          // {direction, tiles} log, replayed on load
     this.kitchenHygiene = 100;      // 0..100 — dirtied by cooking, restored by washing
     // Bumped on every furniture add/move/remove so view-layer systems
@@ -33,39 +22,8 @@ export class World {
     this.furnitureVersion = 0;
     this.dirtyDishes = 0;
     this.kitchenClutter = 0;
-    const parquet = parquetTexture();
-    // The material colour multiplies the texture: white vs slightly-dark keeps
-    // the (x+z)%2 alternation as a subtle tone shift that breaks tiling.
-    this._floorMat    = new THREE.MeshLambertMaterial(
-      parquet ? { map: parquet, color: 0xffffff } : { color: FLOOR_COLOR });
-    this._floorMatAlt = new THREE.MeshLambertMaterial(
-      parquet ? { map: parquet, color: 0xcfc6bd } : { color: FLOOR_COLOR_ALT });
-    // Small pool of tinted wall materials (seeded by position) — plaster with
-    // slight tonal variation instead of one uniform slab colour.
-    const plaster = plasterTexture();
-    this._wallMats = [0, 1, 2, 3].map(i => new THREE.MeshLambertMaterial({
-      color: new THREE.Color(WALL_COLOR).multiplyScalar(0.96 + i * 0.027),
-      ...(plaster ? { map: plaster } : {}),
-      transparent: true,
-      opacity: 0.38,
-      depthWrite: false,
-      // FrontSide, not DoubleSide: these are closed boxes, so the back faces are
-      // never the ones you look at — but transparency made the renderer shade
-      // both, doubling the fragment work on the largest translucent surfaces in
-      // the scene. Measured on GPU: the wall set cost 10.0 ms of a 14.4 ms
-      // render pass double-sided, 3.5 ms single-sided.
-      side: THREE.FrontSide,
-    }));
-    this._wallMat = this._wallMats[0]; // kept for external references
-    this._corniceMat = new THREE.MeshLambertMaterial({ color: CORNICE_COLOR });
-    this._baseboardMat = new THREE.MeshLambertMaterial({ color: BASEBOARD_COLOR });
-
     this._buildFloor();
-    this._buildWalls();
-    this._buildCornice();
-    this._buildBaseboard();
     this._placeFurniture();
-    this._buildDecor();
 
     this.doorManager = new DoorManager(this);
     this._placeDoors();
@@ -73,14 +31,13 @@ export class World {
   }
 
   /**
-   * One floor plane for the whole interior, not one mesh per tile.
+   * The click target for the whole interior: one plane, never drawn.
    *
-   * The tile-per-mesh floor cost 196 draw calls to draw a flat rectangle — the
-   * single largest item in a 705-mesh scene — and nothing needed the individual
-   * meshes: every raycast consumer derives its grid cell by rounding the hit
-   * point, so `groundMeshes` only has to contain something pickable that covers
-   * the floor. The parquet texture repeats once per tile, so the planks keep
-   * their scale at any lot size.
+   * Every raycast consumer derives its grid cell by rounding the hit point, so
+   * `groundMeshes` only has to contain something pickable that covers the floor.
+   * The floor you see — different per room — is HouseShell's, as are the walls:
+   * World stays the model and works the same with nobody drawing it.
+   * `material.visible = false` skips rendering but stays raycastable.
    */
   _buildFloor() {
     for (const old of this.groundMeshes) this._scene.remove(old);
@@ -90,113 +47,11 @@ export class World {
     if (w <= 0 || h <= 0) return;
     const geo = new THREE.PlaneGeometry(w + 1, h + 1);
     geo.rotateX(-Math.PI / 2);
-    const map = this._floorMat.map;
-    if (map) map.repeat.set(w + 1, h + 1);
-    const mesh = new THREE.Mesh(geo, this._floorMat);
+    const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ visible: false }));
     mesh.position.set((this.tilemap.width - 1) / 2, 0, (this.tilemap.height - 1) / 2);
-    // Interior lighting is intentionally shadow-free: floor plans and Sims stay
-    // readable regardless of the sun angle.
-    mesh.receiveShadow = false;
     mesh.userData = { isGround: true };
     this._scene.add(mesh);
     this.groundMeshes.push(mesh);
-  }
-
-  _buildWalls() {
-    for (let z = 0; z < this.tilemap.height; z++) {
-      for (let x = 0; x < this.tilemap.width; x++) {
-        if (this.tilemap.get(x, z) === TILE.WALL) this._addWallMesh(x, z);
-      }
-    }
-  }
-
-  _addWallMesh(x, z) {
-    const key = `${x},${z}`;
-    if (this._wallMeshes.has(key)) return;
-    const mesh = new THREE.Mesh(
-      new THREE.BoxGeometry(1, 1.5, 1),
-      this._wallMats[(x * 7 + z * 13) % this._wallMats.length],
-    );
-    mesh.position.set(x, 0.75, z);
-    mesh.castShadow = false;
-    mesh.receiveShadow = false;
-    mesh.renderOrder = 5;
-    this._scene.add(mesh);
-    this._wallMeshes.set(key, mesh);
-  }
-
-  /** Perimeter eave band sitting on top of the border walls: reads as a
-   * roofline from the isometric view without covering the interior. */
-  _buildCornice() {
-    if (this._cornice) this._scene.remove(this._cornice);
-    const w = this.tilemap.width, h = this.tilemap.height;
-    const y = 1.56, over = 0.7, thick = 0.16;
-    const group = new THREE.Group();
-    group.name = 'cornice';
-    const band = (sx, sz, px, pz) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(sx, thick, sz), this._corniceMat);
-      mesh.position.set(px, y, pz);
-      group.add(mesh);
-    };
-    band(w - 1 + 2 * over, over * 2, (w - 1) / 2, 0);      // north edge
-    band(w - 1 + 2 * over, over * 2, (w - 1) / 2, h - 1);  // south edge
-    band(over * 2, h - 1 + 2 * over, 0, (h - 1) / 2);      // west edge
-    band(over * 2, h - 1 + 2 * over, w - 1, (h - 1) / 2);  // east edge
-    this._scene.add(group);
-    this._cornice = group;
-  }
-
-  /**
-   * Skirting board on the inner face of every wall tile. It doubles as the
-   * ambient-occlusion cue that separates floor from wall: without a dark line
-   * at the join, the translucent walls and the parquet bleed into each other.
-   * Two InstancedMeshes (x-aligned and z-aligned runs) avoid per-strip meshes
-   * and any rotation maths.
-   */
-  _buildBaseboard() {
-    if (this._baseboard) this._scene.remove(this._baseboard);
-    const y = 0.055, h = 0.11, t = 0.07, off = 0.5 - t / 2;
-    const alongX = [], alongZ = [];
-    const isWall = (x, z) => this.tilemap.get(x, z) === TILE.WALL;
-    for (let z = 0; z < this.tilemap.height; z++) {
-      for (let x = 0; x < this.tilemap.width; x++) {
-        if (!isWall(x, z)) continue;
-        if (!isWall(x, z - 1)) alongX.push([x, y, z - off]);
-        if (!isWall(x, z + 1)) alongX.push([x, y, z + off]);
-        if (!isWall(x - 1, z)) alongZ.push([x - off, y, z]);
-        if (!isWall(x + 1, z)) alongZ.push([x + off, y, z]);
-      }
-    }
-    const group = new THREE.Group();
-    group.name = 'baseboard';
-    const fill = (geo, list) => {
-      if (list.length === 0) return;
-      const mesh = new THREE.InstancedMesh(geo, this._baseboardMat, list.length);
-      const m = new THREE.Matrix4();
-      list.forEach(([px, py, pz], i) => mesh.setMatrixAt(i, m.makeTranslation(px, py, pz)));
-      mesh.instanceMatrix.needsUpdate = true;
-      mesh.raycast = () => {};
-      group.add(mesh);
-    };
-    fill(new THREE.BoxGeometry(1, h, t), alongX);
-    fill(new THREE.BoxGeometry(t, h, 1), alongZ);
-    this._scene.add(group);
-    this._baseboard = group;
-  }
-
-  /** Rebuilds the decorative interior dressing (rugs, art, plants, curtains). */
-  _buildDecor() {
-    if (this._decor) this._scene.remove(this._decor);
-    this._decor = buildInteriorDecor(this);
-    this._scene.add(this._decor);
-  }
-
-  _removeWallMesh(x, z) {
-    const key = `${x},${z}`;
-    const mesh = this._wallMeshes.get(key);
-    if (!mesh) return;
-    this._scene.remove(mesh);
-    this._wallMeshes.delete(key);
   }
 
   _placeFurniture() {
@@ -207,8 +62,8 @@ export class World {
     // Front and back door at either end of the hallway (x=5..6 in the starter
     // plan), so the corridor is a real through-route instead of the back door
     // opening into whatever room happens to be there.
-    this.doorManager.addDoor({ gx: 5, gz: 0,  axis: 'z' });
-    this.doorManager.addDoor({ gx: 6, gz: 15, axis: 'z' });
+    this.doorManager.addDoor({ gx: 5, gz: 0,  axis: 'z', inset: 0.33 });
+    this.doorManager.addDoor({ gx: 6, gz: 15, axis: 'z', inset: -0.33 });
   }
 
   _buildEntryPoints() {
@@ -317,7 +172,6 @@ export class World {
     this.furniture = [];
     this._furnitureWaiters.clear();
     for (const item of list) this._addFurniture(item);
-    this._buildDecor(); // rugs are anchored to the couch/table that just moved
   }
 
   /**
@@ -455,16 +309,7 @@ export class World {
     if (direction !== 'right' && direction !== 'bottom') return false;
     this.tilemap.expand(direction, tiles);
     this._expansions.push({ direction, tiles });
-    for (let z = 0; z < this.tilemap.height; z++) {
-      for (let x = 0; x < this.tilemap.width; x++) {
-        if (this.tilemap.get(x, z) === TILE.WALL) this._addWallMesh(x, z);  // new border
-        else this._removeWallMesh(x, z);                                    // old border opened
-      }
-    }
-    this._buildFloor();     // one plane, resized to the grown lot
-    this._buildCornice();   // roofline follows the new perimeter
-    this._buildBaseboard(); // …and so does the skirting
-    this._buildDecor();     // …and the wall art / corner plants
+    this._buildFloor();     // the pick plane grows with the lot; HouseShell follows on its own
     bus.emit('wall:placed'); // triggers RoomDetector.analyse()
     return true;
   }

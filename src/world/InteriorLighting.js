@@ -1,46 +1,37 @@
 import * as THREE from 'three';
 import { ObjectRegistry } from '../systems/ObjectRegistry.js';
 import cfg from '../config/gameConfig.js';
+import { VIEW } from './materials.js';
 
 /**
  * InteriorLighting — makes lamps actually light the house after dusk.
  *
  * A fixture is any placed furniture whose catalogue definition carries a
  * `light: { color, intensity, y, range }` descriptor (see objectCatalog.js).
- * Two things happen to it at night:
+ * Three things happen to it at night:
  *
- *  1. **Every** fixture's shade/bulb material fades its emissive up, so each
- *     lamp reads as switched on however many there are. This is free.
- *  2. A small **fixed pool** of real PointLights is parked on the fixtures
- *     closest to a Sim, so the room actually in use is the one that gets lit.
+ *  1. **Every** fixture's shade/bulb fades its emissive up. Free.
+ *  2. **Every** fixture lights its room through the light field, which stops at
+ *     walls (see LightField.js). One texture fetch for the whole house.
+ *  3. A small **fixed pool** of real PointLights is parked on the fixtures
+ *     closest to a Sim: they give the room in use shape and highlights.
  *
  * Why a fixed pool instead of one light per lamp: the number of lights in a
  * scene is baked into every material's shader program, so adding lights at
- * dusk would recompile every material mid-game (a visible hitch), and software
- * WebGL pays for each light on every lit fragment. The pool is created once,
- * lives in the scene forever, and is switched with intensity alone.
+ * dusk would recompile every material mid-game (a visible hitch). The pool is
+ * created once at the size the quality tier allows, lives in the scene forever,
+ * and is switched with intensity alone.
  *
  * ADR-0001: view layer only — nothing here feeds back into sim state.
  */
 
-/**
- * Point lights kept alive (`render.interiorLightPool`). Every extra light is
- * paid on every lit fragment all day long — on software WebGL two extra lights
- * measurably lengthened the E2E suite — so the default spends exactly one on
- * the localised pool of light around the Sims and gets the rest of the "the
- * house is lit" reading from the free emissive bounce below. Raise it on real
- * GPU hardware; 0 disables real lights and leaves the glowing shades.
- */
+/** `render.interiorLightPool` overrides the tier; null or absent leaves it to the tier. */
 const POOL_SIZE = cfg.render?.interiorLightPool ?? 1;
 
-/**
- * Warm bounce the floor picks up when the lamps are on. Deliberately tiny: at
- * 0x37240f the parquet turned into a flat self-lit orange slab and flattened
- * away both its texture and the pools of light the lamps cast.
- */
-const BOUNCE = 0x120c05;
-/** Fixtures needed for the bounce to reach full strength. */
-const BOUNCE_SATURATION = 3;
+/** Field light at full night. The field stores half values (see LightField). */
+const FIELD_STRENGTH = 1.5;
+/** Real lights add on top of the field, so each carries only part of the lamp. */
+const POOL_SHARE = 2.4;
 /** Seconds between pool→fixture reassignments (lights need not chase a Sim). */
 const REASSIGN_INTERVAL = 0.75;
 
@@ -84,12 +75,6 @@ export class InteriorLighting {
         }
       });
     }
-    // The floor picks up the bounce. Emissive is already part of every Lambert
-    // shader, so lifting it costs nothing per fragment — unlike a light, and
-    // unlike the hemisphere light it does not brighten the lawn outside. Walls
-    // are excluded: they are translucent, and glowing glass-like walls read as
-    // a bug rather than as reflected light.
-    this._bounceMats = [this._world._floorMat, this._world._floorMatAlt].filter(Boolean);
     this._seenVersion = this._world.furnitureVersion ?? 0;
     this._sinceReassign = REASSIGN_INTERVAL;   // re-place the pool immediately
     this._nightT = -1;                          // and re-apply the current state
@@ -108,14 +93,9 @@ export class InteriorLighting {
       this._nightT = t;
       // Shades: black by day, warm by night. One write per distinct material.
       for (const mat of this._shadeMats) {
-        mat.emissive.copy(this._scratch.set(0xffe6b8)).multiplyScalar(t * 0.85);
+        mat.emissive.copy(this._scratch.set(0xffe6b8)).multiplyScalar(t * 1.15);
       }
-      // Warm bounce on floor and walls, scaled by how many lamps the house has:
-      // an unlit house stays dark, a furnished one reads as lived-in at night.
-      const bounce = t * Math.min(1, this._fixtures.length / BOUNCE_SATURATION);
-      for (const mat of this._bounceMats) {
-        mat.emissive.copy(this._scratch.set(BOUNCE)).multiplyScalar(bounce);
-      }
+      VIEW.uLamp.value = t * FIELD_STRENGTH;
     }
 
     if (t === 0) {
@@ -134,7 +114,7 @@ export class InteriorLighting {
       this._assignPool(sims);
     }
     for (const light of this._pool) {
-      light.intensity = (light.userData.baseIntensity ?? 0) * t;
+      light.intensity = (light.userData.baseIntensity ?? 0) * t * POOL_SHARE;
     }
   }
 

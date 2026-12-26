@@ -34,9 +34,9 @@ describe('Sim visual identity', () => {
     expect(plumbob.position.y).not.toBe(markerY);
     sim.setSelected(false);
     expect(plumbob.visible).toBe(false);
-    sim.mesh.traverse(node => {
-      if (node.isMesh) expect(node.castShadow).toBe(false);
-    });
+    // The body casts a real shadow; markers floating around it never do.
+    sim._figure.traverse(node => { if (node.isMesh) expect(node.castShadow).toBe(true); });
+    plumbob.traverse(node => { if (node.isMesh) expect(node.castShadow).toBe(false); });
 
     const saved = sim.serialise();
     expect(saved.gender).toBe('♀ Female');
@@ -117,15 +117,14 @@ describe('life stages are visually distinguishable', () => {
 });
 
 describe('interior wall presentation', () => {
-  it('uses translucent, shadow-free walls without changing collision', () => {
+  it('hands the drawing to HouseShell without changing collision', () => {
     const wm = new WallManager(new THREE.Scene(), new TileMap(6, 6));
     expect(wm.placeWall(2, 2, 3, 2)).toBe(true);
     const [{ mesh }] = wm._edges.values();
-    expect(mesh.material.transparent).toBe(true);
-    expect(mesh.material.opacity).toBeLessThan(0.5);
-    expect(mesh.material.depthWrite).toBe(false);
-    expect(mesh.castShadow).toBe(false);
-    expect(mesh.receiveShadow).toBe(false);
+    // Opaque: the cutaway replaced see-through walls, so nothing needs sorting.
+    expect(mesh.material.transparent).toBe(false);
+    wm.hideSlabs();
+    expect(mesh.visible).toBe(false);
     expect(wm.isPassable(2, 2, 3, 2)).toBe(false);
   });
 });

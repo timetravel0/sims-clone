@@ -66,18 +66,15 @@ export class Furniture {
     // Build procedural mesh (needTarget gives crafted objects a shape by type)
     this.mesh = FurnitureMeshFactory.build(id, color, this.needTarget);
 
-    // Furniture is indoors. Disabling shadow participation avoids dark pools
-    // inside rooms and removes a large amount of unnecessary shadow-map work.
+    // Real shadows from the key light, except from glass, glow and markings.
     this.mesh.traverse?.(part => {
       if (!part.isMesh) return;
-      part.castShadow = false;
-      part.receiveShadow = false;
+      part.castShadow = !this.overhead && !part.userData.noShadow && !part.userData.lightShade;
+      part.receiveShadow = !part.userData.noShadow;
     });
 
-    // …which is exactly why each object needs a fake contact shadow: sized from
-    // its own footprint so a lamp gets a small blob and a bed a large one.
-    // …except for overhead fixtures: a dark pool on the floor under a lamp is
-    // exactly backwards, and there is no contact to shade.
+    // The contact shadow grounds an object where no direct light reaches it, and
+    // at night. Overhead fixtures get none: there is no contact to shade.
     if (!this.overhead) this._addContactShadow();
 
     // Social gold ring
@@ -106,12 +103,11 @@ export class Furniture {
   /** Yaw a Sim takes to face the same way this object does. */
   get frontYaw() { return this.rot * Math.PI / 2; }
 
-  /** Soft fake shadow sized from the object's own footprint. */
+  /** Elliptical contact shadow just wider than the object's own footprint. */
   _addContactShadow() {
     _bounds.setFromObject(this.mesh);
-    // 1.7× the footprint so the blob reads *around* the object, not only under it.
-    const w = Math.min(1.8, Math.max(0.6, (_bounds.max.x - _bounds.min.x) * 1.7));
-    const d = Math.min(1.8, Math.max(0.6, (_bounds.max.z - _bounds.min.z) * 1.7));
+    const w = Math.min(1.5, Math.max(0.5, (_bounds.max.x - _bounds.min.x) * 1.32));
+    const d = Math.min(1.7, Math.max(0.5, (_bounds.max.z - _bounds.min.z) * 1.32));
     const blob = makeShadowBlob(w, d);
     if (blob) {
       blob.position.x = (_bounds.max.x + _bounds.min.x) / 2;

@@ -31,7 +31,7 @@
     "meanness": 1
   },
   "render": {
-    "interiorLightPool": 1
+    "interiorLightPool": null
   },
   "careers": {
     "jobSearchChancePerDay": 0.5,

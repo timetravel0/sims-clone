@@ -12,6 +12,11 @@ import { RoomOverlay }         from '../ui/RoomOverlay.js';
 import { DayNightCycle }       from '../world/DayNightCycle.js';
 import { Exterior }            from '../world/Exterior.js';
 import { InteriorLighting }   from '../world/InteriorLighting.js';
+import { HouseShell }          from '../world/HouseShell.js';
+import { LightField }          from '../world/LightField.js';
+import { chooseQuality, createFrameGovernor, pixelRatioFor } from '../world/Quality.js';
+import { configureMaterials, buildEnvironment, VIEW } from '../world/materials.js';
+import { configureTextures, setBlobStrength } from '../world/procTextures.js';
 import { GameLoop }            from './GameLoop.js';
 import { bus }                 from './EventBus.js';
 import { memorySystem }        from '../systems/MemorySystem.js';
@@ -79,7 +84,8 @@ function creatorDefToSimDef(def) {
   };
 }
 
-const SHADOW_REFRESH_FRAMES = 8;
+/** The shadow map is redrawn when the sun has moved this far (cosine of 0.35°). */
+const SUN_STEP_COS = Math.cos(0.35 * Math.PI / 180);
 
 export class Game {
   constructor(container, opts = {}) {
@@ -263,59 +269,53 @@ export class Game {
     this._initialized = true;
     initRng();
     // ── Renderer ──────────────────────────────────────────────────────────
-    this._renderer = new THREE.WebGLRenderer({ antialias: true });
-    this._renderer.setPixelRatio(window.devicePixelRatio);
+    // Everything the picture costs is decided first, from a measurement.
+    this.quality = chooseQuality({
+      width: window.innerWidth, height: window.innerHeight,
+      dpr: window.devicePixelRatio, search: window.location.search,
+    });
+    this._renderer = new THREE.WebGLRenderer({
+      antialias: this.quality.antialias, powerPreference: 'high-performance',
+    });
     this._renderer.setSize(window.innerWidth, window.innerHeight);
+    // Khronos PBR Neutral over ACES: ACES desaturated the whole palette for
+    // filmic highlight roll-off this scene never needs. Neutral keeps the colours
+    // as picked and still clamps highlights safely.
+    this._renderer.toneMapping = THREE.NeutralToneMapping;
+    this._renderer.toneMappingExposure = 1.0;
+    const ratio = pixelRatioFor(this.quality, window.devicePixelRatio);
+    this._renderer.setPixelRatio(ratio);
+    this._frameGovernor = createFrameGovernor({
+      ratio, onChange: r => this._renderer.setPixelRatio(r),
+    });
+    configureTextures({
+      anisotropy: Math.min(this.quality.anisotropy, this._renderer.capabilities.getMaxAnisotropy()),
+      smoothMips: this.quality.tier !== 'low',
+    });
+    configureMaterials(this.quality);
     this._renderer.shadowMap.enabled = true;
-    // Measured on software WebGL (SwiftShader, 1440×900, sim paused): the whole
-    // frame was 20.4 ms of which 15.3 ms was the shadow pass. 2048² PCFSoft →
-    // 1024² PCF brings the frame to 10.5 ms with no visible loss at this zoom —
-    // only the exterior receives shadows, the interior is deliberately flat.
-    this._renderer.shadowMap.type = THREE.PCFShadowMap;
-    // The sun crosses the sky over minutes, so re-rendering the shadow map on
-    // every frame re-draws ~700 objects to produce a near-identical texture.
-    // Refresh it on a fixed cadence instead (see _render).
+    this._renderer.shadowMap.type = this.quality.shadowFilter === 'soft' ? THREE.PCFSoftShadowMap : THREE.BasicShadowMap;
+    // Redrawn on demand, when something that casts or lights has moved (_render).
     this._renderer.shadowMap.autoUpdate = false;
     this._renderer.shadowMap.needsUpdate = true;
-    this._shadowTick = 0;
-    // Khronos PBR Neutral over ACES: ACES desaturated the whole palette (grass
-    // read grey-green, the parquet muddy) for filmic highlight roll-off this
-    // scene never needs — nothing here is HDR-bright. Neutral keeps the
-    // saturated Sims-style palette and still clamps highlights safely.
-    this._renderer.toneMapping = THREE.NeutralToneMapping;
-    this._renderer.toneMappingExposure = 1.15;
     this._container.appendChild(this._renderer.domElement);
 
-    // ── Scene & lights ────────────────────────────────────────────────────
+    // ── Scene & light ─────────────────────────────────────────────────────
+    // DayNightCycle owns the whole light model; Game adds no light of its own.
     this._scene = new THREE.Scene();
-    this._scene.background = new THREE.Color(0x1a1814);
-    this._scene.fog = new THREE.Fog(0x1a1814, 60, 120);
-    // Sky/ground bounce so shadowed faces aren't flat black.
-    const hemi = new THREE.HemisphereLight(0xbfd9ff, 0x5d4a36, 0.45);
-    // Weather-tinted fill light. DayNightCycle's sun is the (single) shadow
-    // caster — a second shadow-casting directional doubled the shadow pass
-    // for no visible gain.
-    const dir = new THREE.DirectionalLight(0xffd580, 0.55);
-    dir.position.set(10, 20, 10);
-    this._scene.add(hemi, dir);
-    // Keep ref to directional light for weather modulation
-    this._dirLight = dir;
-    // Both of these are scaled by time of day in _applyNightLighting(); the
-    // day/night endpoint colours are pre-allocated so that runs alloc-free.
-    this._hemi            = hemi;
-    this._hemiDay         = new THREE.Color(0xbfd9ff);
-    this._hemiNight       = new THREE.Color(0x33456e);
-    this._hemiGroundDay   = new THREE.Color(0x5d4a36);
-    this._hemiGroundNight = new THREE.Color(0x1d2033);
-    this._fillBase        = { color: 0xffd580, intensity: 0.55 };
+    this._scene.fog = new THREE.Fog(0xffffff, 60, 120);
+    this._scene.environment = buildEnvironment(this._renderer);
 
     // ── World ─────────────────────────────────────────────────────────────
     this.world = new World(this._scene);
     // Decorative surroundings (garden/street/cars) — browser-only view layer.
-    this._exterior = new Exterior(this._scene, this.world);
-    // Working indoor lamps (see InteriorLighting): shades glow and a small pool
-    // of point lights follows the Sims after dusk.
-    this._interiorLighting = new InteriorLighting(this._scene, this.world);
+    this._exterior = new Exterior(this._scene, this.world, this.quality);
+    // Working indoor lamps: glowing shades, the light field, and a pool of real
+    // point lights whose size the tier fixes at boot.
+    this._interiorLighting = new InteriorLighting(this._scene, this.world, {
+      poolSize: cfg.render?.interiorLightPool ?? this.quality.lights,
+    });
+    this._lightField = new LightField(this.world);
     this._extClock = new THREE.Clock();
 
     // ── Camera ────────────────────────────────────────────────────────────
@@ -323,6 +323,7 @@ export class Game {
     this.camera = this._camera;
     this._camera.focusOn(8, 8);
     this.dayNight = new DayNightCycle(this._scene);
+    this.dayNight.setQuality(this.quality);
 
     // ── Sims ──────────────────────────────────────────────────────────────
     for (const def of simDefs) {
@@ -356,6 +357,12 @@ export class Game {
     this.wallManager.restore(DEFAULT_HOUSE_WALLS);
     this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
     this.roomDetector.analyse();
+    // The building itself: reads tilemap, walls and rooms, draws all of them.
+    this._shell = new HouseShell(this._scene, this.world);
+    this.wallManager.hideSlabs();
+    for (const type of ['rooms:updated', 'wall:placed', 'wall:removed', 'door:placed', 'door:removed']) {
+      this._listen(type, () => this._shell.invalidate());
+    }
     this._buildWalls     = new BuildModeWalls(this.buildMode, this.wallManager, this._scene, this._renderer, this._camera, this.world);
     this._contextMenu    = new ContextMenu(this, this._renderer);
     this.ageSystem       = new AgeSystem(this.sims);
@@ -381,13 +388,7 @@ export class Game {
     this._moodEngine    = moodEngine;
 
     // React to weather light updates
-    this._listen('weather:lightUpdate', ({ light, intensity }) => {
-      if (!light) return;
-      // Weather sets the base; _applyNightLighting re-applies it scaled by the
-      // day/night factor (invalidating its cache so the next frame picks it up).
-      this._fillBase = { color: light.skyColor, intensity: light.mult * intensity * 1.2 + 0.2 };
-      this._nightLightT = null;
-    });
+    this._listen('weather:lightUpdate', ({ state, intensity }) => this.dayNight.setWeather(state, intensity));
 
     // ── Expose globally for UI panels ─────────────────────────────────────
     window._game = this;
@@ -511,42 +512,56 @@ export class Game {
   _render() {
     // Street life runs on real time (clamped so a backgrounded tab doesn't
     // teleport cars) — independent of sim speed and pause, it's decorative.
-    const realDt = Math.min(this._extClock?.getDelta() ?? 0, 0.1);
-    this._exterior?.update(realDt);
-    // One shadow refresh every 8 frames — imperceptible on soft outdoor shadows.
-    if ((this._shadowTick = (this._shadowTick + 1) % SHADOW_REFRESH_FRAMES) === 0) {
-      this._renderer.shadowMap.needsUpdate = true;
+    const frameSeconds = this._extClock?.getDelta() ?? 0;
+    const realDt = Math.min(frameSeconds, 0.1);
+    this._frameGovernor?.sample(frameSeconds * 1000);
+    const { dayNight } = this;
+    const night = dayNight.nightFactor;
+
+    const shellMoved = this._shell.update(realDt, this._camera.angle, this.roomDetector);
+    const layout = `${this.world.furnitureVersion}|${this._shell.version}`;
+    if (this._layoutKey !== layout) {
+      // Walls or objects changed: lamp light and shade fall differently now.
+      this._layoutKey = layout;
+      this._lightField.rebuild();
+      const { width, height } = this.world.tilemap;
+      dayNight.setLot(width, height);
+      this._layoutChanged = true;
     }
-    const night = this.dayNight?.nightFactor ?? 0;
-    this._exterior?.setNight(night);
-    this._interiorLighting?.update(night, realDt, this.sims);
-    this._applyNightLighting(night);
+    this._exterior.update(realDt, this._shell.windows);
+    this._exterior.setNight(night);
+    this._interiorLighting.update(night, realDt, this.sims);
+    this._applySun(night);
+
+    // Shadows are redrawn for a reason, never on a fixed count: the sun moved, a
+    // wall or an object changed, or a Sim is walking (throttled by the tier).
+    this._frame = (this._frame ?? 0) + 1;
+    const simsMoving = this._frame % this.quality.simShadowEvery === 0
+      && this.sims.some(s => s.mesh.visible && (s.isMoving || s._poseMix < 1 || s._pose === 'run'));
+    if (shellMoved || this._layoutChanged || this._sunMoved || simsMoving) {
+      this._renderer.shadowMap.needsUpdate = true;
+      this._layoutChanged = this._sunMoved = false;
+    }
     this._renderer.render(this._scene, this._camera.camera);
   }
 
-  /**
-   * Folds the day/night factor into the two lights DayNightCycle does not own:
-   * the hemisphere bounce and the weather fill light. Without this they stayed
-   * at full daylight strength, so midnight rendered as a brightly lit lawn.
-   * Weather still owns the fill light's base colour/intensity (see
-   * `weather:lightUpdate`); this only scales it by time of day.
-   *
-   * @param {number} f night factor, 0 = full day … 1 = deep night
-   */
-  _applyNightLighting(f) {
-    const t = Math.min(1, Math.max(0, f));
-    if (t === this._nightLightT) return;   // no per-frame work when unchanged
-    this._nightLightT = t;
-    if (this._hemi) {
-      // Floor: interiors must stay readable at night — this is a life sim, not
-      // a horror game, and the interior has no lights of its own.
-      this._hemi.intensity = 0.45 - 0.29 * t;
-      this._hemi.color.copy(this._hemiDay).lerp(this._hemiNight, t);
-      this._hemi.groundColor.copy(this._hemiGroundDay).lerp(this._hemiGroundNight, t);
+  /** What follows the sun indoors: window patches and the lean of contact shadows. */
+  _applySun(night) {
+    const { dayNight } = this;
+    const sun = dayNight.sunlight;
+    this._lastKeyDir ??= new THREE.Vector3();
+    if (this._lastKeyDir.dot(dayNight.keyDir) < SUN_STEP_COS) {
+      this._lastKeyDir.copy(dayNight.keyDir);
+      this._sunMoved = true;
     }
-    if (this._dirLight && this._fillBase) {
-      this._dirLight.color.setHex(this._fillBase.color);
-      this._dirLight.intensity = this._fillBase.intensity * (1 - 0.78 * t);
+    if (this._sunMoved || this._lastSun !== sun) {
+      this._lastSun = sun;
+      this._sunTint ??= new THREE.Color();
+      this._shell.setSun(dayNight.keyDir, this._sunTint.copy(dayNight._sun.color).lerp(this._white ??= new THREE.Color(0xffffff), 0.45).multiplyScalar(sun * 0.38));
+      this._shell.setNight(night);
+      setBlobStrength(0.62 - 0.28 * sun);
+      VIEW.uBlobShift.value.set(-dayNight.keyDir.x, -dayNight.keyDir.z).multiplyScalar(0.1 * sun);
+      VIEW.uIndoorSun.value = night >= 1 ? 0.55 : 0.78;
     }
   }
 

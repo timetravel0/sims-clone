@@ -52,11 +52,11 @@ export class BuildMode {
     // The ghost carries a nose on its +z face so the placement rotation is
     // visible before committing — a plain box gives no clue which way it faces.
     const ghost = new THREE.Group();
-    const mat = new THREE.MeshLambertMaterial({ color: item.color, transparent: true, opacity: 0.55 });
+    const mat = new THREE.MeshStandardMaterial({ color: item.color, transparent: true, opacity: 0.55 });
     const body = new THREE.Mesh(new THREE.BoxGeometry(0.8, 0.6, 0.8), mat);
     const nose = new THREE.Mesh(
       new THREE.BoxGeometry(0.26, 0.1, 0.18),
-      new THREE.MeshLambertMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }),
+      new THREE.MeshStandardMaterial({ color: 0xffffff, transparent: true, opacity: 0.75 }),
     );
     nose.position.set(0, -0.22, 0.44);
     ghost.add(body, nose);

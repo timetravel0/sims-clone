@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { bus } from '../core/EventBus.js';
+import { Batch } from './geometry.js';
 
 /**
  * Door — occupies one tile, toggles between open/closed.
@@ -12,51 +13,35 @@ export const DOOR_STATE = { CLOSED: 'closed', OPEN: 'open', OPENING: 'opening', 
 const ANIM_DURATION = 0.35; // seconds
 
 export class Door {
-  constructor({ gx, gz, axis = 'z', color = 0xb5813e }) {
+  /**
+   * @param {{gx:number, gz:number, axis?:'x'|'z', inset?:number}} opts
+   *   axis: 'z' = the door is in a wall facing north/south (the leaf runs along
+   *   x), 'x' = in a wall facing east/west. inset: from the tile's centre to the
+   *   middle of the wall it hangs in — walls are drawn thinner than their tile.
+   */
+  constructor({ gx, gz, axis = 'z', inset = 0 }) {
     this.gx   = gx;
     this.gz   = gz;
-    this.axis = axis; // 'x' = door swings along X wall, 'z' = Z wall
+    this.axis = axis;
     this.state = DOOR_STATE.CLOSED;
     this._anim = 0;
 
-    // Frame
-    const frameGeo = new THREE.BoxGeometry(
-      axis === 'z' ? 0.1 : 0.9,
-      1.4,
-      axis === 'z' ? 0.9 : 0.1
-    );
-    const frameMat = new THREE.MeshLambertMaterial({ color: 0x5c3d1e });
-    this.mesh = new THREE.Group();
-    const frame = new THREE.Mesh(frameGeo, frameMat);
-    frame.castShadow = false;
-    this.mesh.add(frame);
-
-    // Panel (the swinging part)
-    const panelGeo = new THREE.BoxGeometry(
-      axis === 'z' ? 0.06 : 0.85,
-      1.2,
-      axis === 'z' ? 0.85 : 0.06
-    );
-    const panelMat = new THREE.MeshLambertMaterial({ color });
-    this._panel = new THREE.Mesh(panelGeo, panelMat);
-    this._panel.castShadow = false;
-    // Pivot at edge
-    const pivot = new THREE.Group();
-    pivot.position.set(
-      axis === 'z' ? 0 : -0.4,
-      0,
-      axis === 'z' ? -0.4 : 0
-    );
-    this._panel.position.set(
-      axis === 'z' ? 0 : 0.4,
-      0,
-      axis === 'z' ? 0.4 : 0
-    );
-    pivot.add(this._panel);
+    // Only the leaf is here; the surround belongs to the wall (HouseShell).
+    const leaf = new Batch({ indoor: true });
+    const W = 0.92, H = 1.94, green = 0x3f6b5c;
+    leaf.box('trim', green, W, H, 0.05, W / 2, H / 2, 0);
+    for (const y of [0.52, 1.36]) for (const x of [0.27, 0.65]) {
+      leaf.box('trim', 0x4c7c6b, 0.28, y > 1 ? 0.78 : 0.66, 0.07, x, y, 0);
+    }
+    leaf.ball('metal', 0xd9b765, 0.035, 0.84, 0.98, 0.06, { seg: 10 });
+    leaf.ball('metal', 0xd9b765, 0.035, 0.84, 0.98, -0.06, { seg: 10 });
+    const pivot = leaf.build(new THREE.Group());
+    pivot.position.x = -0.46;
     this._pivot = pivot;
+    this.mesh = new THREE.Group();
     this.mesh.add(pivot);
-
-    this.mesh.position.set(gx, 0.7, gz);
+    if (axis === 'x') this.mesh.rotation.y = Math.PI / 2;
+    this.mesh.position.set(gx + (axis === 'x' ? inset : 0), 0, gz + (axis === 'z' ? inset : 0));
   }
 
   /** Open or close the door */
@@ -82,11 +67,7 @@ export class Door {
     const eased = 1 - Math.pow(1 - this._anim, 3);
     const targetAngle = (this.state === DOOR_STATE.OPENING ? -Math.PI / 2 : 0);
     const startAngle  = (this.state === DOOR_STATE.OPENING ? 0 : -Math.PI / 2);
-    if (this.axis === 'z') {
-      this._pivot.rotation.y = startAngle + (targetAngle - startAngle) * eased;
-    } else {
-      this._pivot.rotation.y = startAngle + (targetAngle - startAngle) * eased;
-    }
+    this._pivot.rotation.y = startAngle + (targetAngle - startAngle) * eased;
     if (this._anim >= 1) {
       this.state = this.state === DOOR_STATE.OPENING ? DOOR_STATE.OPEN : DOOR_STATE.CLOSED;
       if (this.state === DOOR_STATE.CLOSED) bus.emit('door:closed', { gx: this.gx, gz: this.gz });

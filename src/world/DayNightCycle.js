@@ -8,108 +8,166 @@ import cfg from '../config/gameConfig.js';
 // mid-game. (Was a hardcoded 1440 = a day in 24 real minutes.)
 const dayDuration = () => cfg.time?.dayDurationSec ?? 1440;
 
-// `sun` is the directional sunlight tint per time of day: warm orange at the
-// horizons, near-white at noon, cool blue-grey while below the horizon.
-const SKY_COLORS = [
-  { t: 0.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15, sun: new THREE.Color(0x445577) }, // midnight
-  { t: 0.25, sky: new THREE.Color(0x1a1040), amb: 0.20, sun: new THREE.Color(0x775544) }, // pre-dawn
-  { t: 0.30, sky: new THREE.Color(0xff8c42), amb: 0.55, sun: new THREE.Color(0xffa54f) }, // sunrise
-  { t: 0.40, sky: new THREE.Color(0x87ceeb), amb: 0.75, sun: new THREE.Color(0xffe9c4) }, // morning
-  { t: 0.60, sky: new THREE.Color(0x6ab4e8), amb: 0.90, sun: new THREE.Color(0xfff7e6) }, // noon
-  { t: 0.75, sky: new THREE.Color(0xff6b35), amb: 0.65, sun: new THREE.Color(0xff7a3d) }, // sunset
-  { t: 0.85, sky: new THREE.Color(0x1a0a30), amb: 0.25, sun: new THREE.Color(0x775555) }, // dusk
-  { t: 1.00, sky: new THREE.Color(0x0a0a1a), amb: 0.15, sun: new THREE.Color(0x445577) }, // midnight again
+/**
+ * DayNightCycle — the clock, and the **one** light model of the game.
+ *
+ * Two lights answer two different questions, and nothing else does:
+ *   key   where light comes from — the sun by day, the moon by night. One
+ *         directional light, the only shadow caster. It changes from one to the
+ *         other while its intensity is zero, so the switch is never seen.
+ *   sky   what the rest of the world bounces back — a hemisphere light.
+ * The environment map (materials.buildEnvironment) only gives glossy surfaces
+ * something to mirror; its strength is in the same table. Lamps are separate
+ * objects in the world: see InteriorLighting and LightField.
+ *
+ * Weather does not add a light, it reshapes these two (`setWeather`).
+ *
+ * Intensities are in three.js physical units, where a white surface facing a
+ * directional light of π is displayed white.
+ */
+const K = (t, sky, key, keyI, up, upI, down, env) => ({
+  t, keyI, upI, env,
+  sky: new THREE.Color(sky), key: new THREE.Color(key), up: new THREE.Color(up), down: new THREE.Color(down),
+});
+const KEYFRAMES = [
+  //  time   sky       key light  I     sky bounce  I    ground   reflections
+  K(0.000, 0x141c38, 0xb6c6f0, 1.05, 0x66739e, 1.25, 0x2c2c3a, 0.10), // midnight
+  K(0.215, 0x1f2850, 0xb6c6f0, 0.80, 0x707ba4, 1.25, 0x302f3c, 0.12),
+  K(0.245, 0x554c78, 0xff9a62, 0.00, 0x9088ac, 1.30, 0x463c40, 0.18), // moon → sun
+  K(0.290, 0xf5bd92, 0xffb27c, 2.10, 0xddc4c4, 1.55, 0x78614f, 0.35), // sunrise
+  K(0.360, 0xb9d9ee, 0xffe2ba, 3.10, 0xc8daf2, 1.50, 0x7d6a52, 0.50), // morning
+  K(0.500, 0x9fd0f0, 0xfff3e0, 3.55, 0xd0e2f8, 1.60, 0x86745c, 0.55), // noon
+  K(0.660, 0xa9cfe6, 0xffe4bc, 3.20, 0xccdaee, 1.50, 0x80694f, 0.50),
+  K(0.735, 0xf5b083, 0xffb070, 2.70, 0xdcbfc2, 1.55, 0x7d5f4e, 0.40), // sunset
+  K(0.785, 0x6a5788, 0xff8a58, 0.00, 0x958cb2, 1.35, 0x463c42, 0.20), // sun → moon
+  K(0.830, 0x232c5a, 0xb6c6f0, 0.80, 0x727ea8, 1.25, 0x302f3c, 0.12),
+  K(1.000, 0x141c38, 0xb6c6f0, 1.05, 0x66739e, 1.25, 0x2c2c3a, 0.10),
 ];
+const SUNRISE = 0.245, SUNSET = 0.785;
+
+/** What each weather does to the model: direct light, bounce, greyness, fog distance. */
+const WEATHER = {
+  sunny:  { key: 1.00, sky: 1.00, grey: 0.00, fog: 1.0,  tint: 0xffffff },
+  cloudy: { key: 0.42, sky: 1.10, grey: 0.55, fog: 0.95, tint: 0xc4ccd6 },
+  rainy:  { key: 0.24, sky: 0.92, grey: 0.75, fog: 0.80, tint: 0x8b99a8 },
+  stormy: { key: 0.10, sky: 0.68, grey: 0.85, fog: 0.72, tint: 0x59606c },
+  foggy:  { key: 0.32, sky: 1.05, grey: 0.80, fog: 0.52, tint: 0xd0d5da },
+};
+
+/** Direction toward the key light at a time of day. Exported for the tests. */
+export function keyDirection(time, out = new THREE.Vector3()) {
+  if (time > SUNRISE && time < SUNSET) {
+    // East to west, always a little from the street side: that is the side the
+    // game is seen from, so the walls the player looks at are the lit ones.
+    const a = Math.PI * (time - SUNRISE) / (SUNSET - SUNRISE);
+    return out.set(Math.cos(a), 0.34 + Math.sin(a) * 0.95, -0.5).normalize();
+  }
+  return out.set(-0.55, 0.9, -0.42).normalize();
+}
 
 export class DayNightCycle {
   constructor(scene) {
     this._scene = scene;
     this.time = 0.35; // start at morning
     this.totalDays = 0;
+    this._weather = { ...WEATHER.sunny, tint: new THREE.Color(0xffffff) };
 
-    this._ambient = new THREE.AmbientLight(0xfff5e0, 0.75);
-    scene.add(this._ambient);
-
-    this._sun = new THREE.DirectionalLight(0xfff0cc, 1.4);
+    this._sun = new THREE.DirectionalLight(0xffffff, 3);
     this._sun.castShadow = true;
-    // 1024² is the measured sweet spot on software WebGL — see the shadowMap
-    // note in Game._init(). The frustum below is ~60 units wide, so this is
-    // still ~17 texels per world unit.
-    this._sun.shadow.mapSize.set(1024, 1024);
-    this._sun.shadow.camera.near = 0.5;
-    this._sun.shadow.camera.far = 100;
-    // Frustum wide enough to cover the exterior (street/garden), not just the lot.
-    this._sun.shadow.camera.left = -30;
-    this._sun.shadow.camera.right = 30;
-    this._sun.shadow.camera.top = 30;
-    this._sun.shadow.camera.bottom = -30;
-    this._sun.shadow.bias = -0.0004;   // avoid acne on the large flat grass plane
-    this._sun.target.position.set(8, 0, 8);   // aim at the lot centre, not the origin
-    scene.add(this._sun, this._sun.target);
+    this._sun.shadow.camera.near = 1;
+    this._sun.shadow.camera.far = 90;
+    this._sun.shadow.bias = -0.0005;
+    this._sun.shadow.normalBias = 0.025;
+    this._sky = new THREE.HemisphereLight(0xffffff, 0x444444, 1.4);
+    scene.add(this._sun, this._sun.target, this._sky);
 
-    this._moon = new THREE.DirectionalLight(0x8888cc, 0.2);
-    this._moon.position.set(-10, 15, -10);
-    scene.add(this._moon);
+    this.keyDir = new THREE.Vector3(0, 1, 0);
+    this._state = { sky: new THREE.Color(), key: new THREE.Color(), up: new THREE.Color(), down: new THREE.Color() };
+    this.setLot(16, 16);
+  }
 
-    // Stars (particles visible at night)
-    this._stars = this._buildStars();
-    scene.add(this._stars);
-
+  /**
+   * Fits the shadow camera to the lot. The old ±30 box spent three quarters of
+   * its texels on the neighbours' lawn.
+   */
+  setLot(w, h, margin = 3.2) {
+    this._centre = new THREE.Vector3((w - 1) / 2, 0, (h - 1) / 2);
+    const r = Math.hypot(w, h) / 2 + margin;
+    const cam = this._sun.shadow.camera;
+    cam.left = -r; cam.right = r; cam.top = r; cam.bottom = -r;
+    cam.updateProjectionMatrix();
+    this._sun.target.position.copy(this._centre);
     this._apply();
   }
 
-  _buildStars() {
-    const geo = new THREE.BufferGeometry();
-    const positions = [];
-    for (let i = 0; i < 400; i++) {
-      const theta = Math.random() * Math.PI * 2;
-      const phi   = Math.acos(2 * Math.random() - 1);
-      const r = 60;
-      positions.push(
-        r * Math.sin(phi) * Math.cos(theta),
-        Math.abs(r * Math.cos(phi)) + 10,
-        r * Math.sin(phi) * Math.sin(theta)
-      );
-    }
-    geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-    return new THREE.Points(geo, new THREE.PointsMaterial({ color: 0xffffff, size: 0.18, transparent: true, opacity: 0 }));
+  /** @param {{shadowSize:number}} quality */
+  setQuality(quality) {
+    this._sun.shadow.mapSize.set(quality.shadowSize, quality.shadowSize);
+    this._sun.shadow.radius = 2.2;
   }
 
-  _lerpKeyframes(t) {
-    const kf = SKY_COLORS;
-    let a = kf[kf.length - 1], b = kf[0];
-    for (let i = 0; i < kf.length - 1; i++) {
-      if (t >= kf[i].t && t < kf[i + 1].t) { a = kf[i]; b = kf[i + 1]; break; }
-    }
-    const span = b.t - a.t || 1;
-    const alpha = (t - a.t) / span;
-    const sky = new THREE.Color().lerpColors(a.sky, b.sky, alpha);
-    const amb = a.amb + (b.amb - a.amb) * alpha;
-    const sun = new THREE.Color().lerpColors(a.sun, b.sun, alpha);
-    return { sky, amb, sun };
+  /** Weather bends the same two lights instead of adding a third. */
+  setWeather(state, intensity = 1) {
+    const to = WEATHER[state] ?? WEATHER.sunny;
+    const k = Math.min(1, Math.max(0, intensity));
+    const mix = (a, b) => a + (b - a) * k;
+    this._weather.key = mix(1, to.key);
+    this._weather.sky = mix(1, to.sky);
+    this._weather.grey = mix(0, to.grey);
+    this._weather.fog = mix(1, to.fog);
+    this._weather.tint.set(to.tint);
+    this._apply();
+  }
+
+  _sample(t) {
+    let i = 0;
+    while (i < KEYFRAMES.length - 2 && t >= KEYFRAMES[i + 1].t) i++;
+    const a = KEYFRAMES[i], b = KEYFRAMES[i + 1];
+    const k = (t - a.t) / (b.t - a.t);
+    for (const c of ['sky', 'key', 'up', 'down']) this._state[c].lerpColors(a[c], b[c], k);
+    this._state.keyI = a.keyI + (b.keyI - a.keyI) * k;
+    this._state.upI = a.upI + (b.upI - a.upI) * k;
+    this._state.env = a.env + (b.env - a.env) * k;
+    return this._state;
   }
 
   _apply() {
-    const { sky, amb, sun } = this._lerpKeyframes(this.time);
-    this._scene.background = sky;
-    this._scene.fog.color = sky;
-    this._ambient.intensity = amb;
+    const s = this._sample(this.time), w = this._weather;
+    // Overcast skies lose colour but keep their brightness for the hour.
+    const overcast = (c) => {
+      const l = (c.r + c.g + c.b) / 3;
+      c.r += (w.tint.r * l * 1.05 - c.r) * w.grey;
+      c.g += (w.tint.g * l * 1.05 - c.g) * w.grey;
+      c.b += (w.tint.b * l * 1.05 - c.b) * w.grey;
+    };
+    if (w.grey > 0) { overcast(s.sky); overcast(s.up); }
 
-    // Sun arc
-    const angle = this.time * Math.PI * 2 - Math.PI / 2;
-    this._sun.position.set(Math.cos(angle) * 25, Math.sin(angle) * 25, 8);
-    this._sun.intensity = Math.max(0, Math.sin(angle + Math.PI / 2)) * 1.4;
-    this._sun.color.copy(sun);
+    this._scene.background = s.sky;
+    if (this._scene.fog) {
+      this._scene.fog.color = s.sky;
+      this._scene.fog.near = 62 * w.fog;
+      this._scene.fog.far = 125 * w.fog;
+    }
+    keyDirection(this.time, this.keyDir);
+    this._sun.position.copy(this._centre).addScaledVector(this.keyDir, 42);
+    this._sun.color.copy(s.key);
+    this._sun.intensity = s.keyI * w.key;
+    this._sky.color.copy(s.up);
+    this._sky.groundColor.copy(s.down);
+    this._sky.intensity = s.upI * w.sky;
+    this._scene.environmentIntensity = s.env * w.sky;
 
-    // 0 in full daylight (0.30–0.78), ramping to 1 within ~10% of a day
-    // outside it. Drives stars, moon and Exterior night dressing (lamps,
-    // lit windows, headlights). Previous formula inverted the ramp and left
-    // the stars invisible at midnight.
-    this.nightFactor = this.time < 0.30 ? Math.min(1, (0.30 - this.time) * 10)
-      : this.time > 0.78 ? Math.min(1, (this.time - 0.78) * 10)
+    // 0 in daylight, ramping to 1 around sunrise and sunset. Drives every lamp,
+    // window and headlight in the game.
+    this.nightFactor = this.time < 0.30 ? Math.min(1, (0.30 - this.time) * 14)
+      : this.time > 0.725 ? Math.min(1, (this.time - 0.725) * 14)
       : 0;
-    this._stars.material.opacity = this.nightFactor;
-    this._moon.intensity = this.nightFactor * 0.3;
+  }
+
+  /** Direct sunlight right now, 0…1: what window patches and shadows go by. */
+  get sunlight() {
+    const day = this.time > SUNRISE && this.time < SUNSET;
+    return day ? Math.min(1, this._sun.intensity / 3.6) : 0;
   }
 
   update(dt) {

@@ -16,11 +16,11 @@
  */
 import * as THREE from 'three';
 import { bus }    from '../core/EventBus.js';
+import { surface } from './materials.js';
 
 const WALL_H      = 1.8;   // height in world units
 const WALL_T      = 0.1;   // thickness
 const WALL_COLOR  = 0xd4c9b0;
-const DOOR_COLOR  = 0x8b6914;
 
 function edgeKey(x1, z1, x2, z2) {
   // Canonical: smaller grid coord first
@@ -47,6 +47,17 @@ export class WallManager {
     this._tileMap = tileMap;
     /** @type {Map<string, {type:'wall'|'door', mesh: THREE.Mesh}>} */
     this._edges   = new Map();
+    /** True once HouseShell draws the walls; the slabs then only mark the edges. */
+    this._drawnElsewhere = false;
+  }
+
+  /**
+   * Hands the drawing to HouseShell. The per-edge slabs stay in the scene as the
+   * record of where each wall stands and which way it runs, but are not rendered.
+   */
+  hideSlabs() {
+    this._drawnElsewhere = true;
+    for (const { mesh } of this._edges.values()) mesh.visible = false;
   }
 
   // ── Public API ────────────────────────────────────────────────────────────
@@ -100,13 +111,8 @@ export class WallManager {
     const entry = this._edges.get(key);
     if (!entry) return false;
     this._scene.remove(entry.mesh);
-    // Walls are Meshes, doors are Groups. Dispose both safely; the previous
-    // direct geometry access crashed when restore() cleared a door.
-    entry.mesh.traverse?.(part => {
-      part.geometry?.dispose?.();
-      const materials = Array.isArray(part.material) ? part.material : [part.material];
-      for (const material of materials) material?.dispose?.();
-    });
+    // Walls are Meshes, doors are Groups: traverse covers both.
+    entry.mesh.traverse?.(part => part.geometry?.dispose?.());   // materials are shared
     this._edges.delete(key);
     // Unblock edge in tileMap
     const [a, b] = key.split(':').map(p => p.split(',').map(Number));
@@ -118,49 +124,24 @@ export class WallManager {
 
   _buildMesh(type, x1, z1, x2, z2) {
     const { mx, mz, rotY } = edgeMidAndRot(x1, z1, x2, z2);
-    const color = type === 'door' ? DOOR_COLOR : WALL_COLOR;
-
-    let geo, mat, mesh;
+    let mesh;
     if (type === 'wall') {
-      // Slight per-edge tonal variation (seeded by position) so long wall runs
-      // read as plastered segments rather than one uniform slab.
-      const tint = 0.96 + ((x1 * 7 + z1 * 13 + x2 * 3 + z2 * 5) % 4) * 0.027;
-      geo  = new THREE.BoxGeometry(1.0, WALL_H, WALL_T);
-      mat  = new THREE.MeshLambertMaterial({
-        color: new THREE.Color(color).multiplyScalar(tint),
-        transparent: true, opacity: 0.44, depthWrite: false,
-        // Single-sided for the same reason as the perimeter walls in World.js:
-        // a closed slab never shows its back faces, and shading them twice was
-        // the single biggest item in the render pass.
-        side: THREE.FrontSide,
-      });
-      mesh = new THREE.Mesh(geo, mat);
+      mesh = new THREE.Mesh(new THREE.BoxGeometry(1.0, WALL_H, WALL_T), surface('paint', { color: WALL_COLOR }));
     } else {
-      // Door: lower panel + two side jambs + lintel
       mesh = new THREE.Group();
-      // Frame
-      const frameMat = new THREE.MeshLambertMaterial({ color: WALL_COLOR });
-      const jambGeo  = new THREE.BoxGeometry(WALL_T * 2, WALL_H, WALL_T);
-      const lintelGeo = new THREE.BoxGeometry(1.0, WALL_T * 2, WALL_T);
-      const lJamb  = new THREE.Mesh(jambGeo,   frameMat);
-      const rJamb  = new THREE.Mesh(jambGeo,   frameMat);
-      const lintel = new THREE.Mesh(lintelGeo, frameMat);
-      lJamb.position.set(-0.45, 0, 0);
-      rJamb.position.set( 0.45, 0, 0);
-      lintel.position.set(0, WALL_H / 2 - WALL_T, 0);
-      // Door panel (slightly inset)
-      const panelGeo = new THREE.BoxGeometry(0.85, WALL_H - WALL_T * 2, WALL_T * 0.5);
-      const panelMat = new THREE.MeshLambertMaterial({ color });
-      const panel = new THREE.Mesh(panelGeo, panelMat);
-      panel.position.set(0, -WALL_T, WALL_T * 0.5);
-      mesh.add(lJamb, rJamb, lintel, panel);
+      const frame = surface('trim', { color: WALL_COLOR });
+      for (const [w, h, x, y] of [
+        [WALL_T * 2, WALL_H, -0.45, 0], [WALL_T * 2, WALL_H, 0.45, 0], [1.0, WALL_T * 2, 0, WALL_H / 2 - WALL_T],
+      ]) {
+        const part = new THREE.Mesh(new THREE.BoxGeometry(w, h, WALL_T), frame);
+        part.position.set(x, y, 0);
+        mesh.add(part);
+      }
     }
 
     mesh.position.set(mx, WALL_H / 2, mz);
     mesh.rotation.y = rotY;
-    mesh.castShadow    = false;
-    mesh.receiveShadow = false;
-    mesh.renderOrder   = type === 'wall' ? 5 : 4;
+    mesh.visible = !this._drawnElsewhere;
     return mesh;
   }
 

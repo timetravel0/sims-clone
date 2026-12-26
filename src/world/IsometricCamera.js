@@ -38,6 +38,9 @@ export class IsometricCamera {
     this.camera.updateProjectionMatrix();
   }
 
+  /** Azimuth from the target to the camera, radians. */
+  get angle() { return this._angle; }
+
   // ── Public API ───────────────────────────────────────────────────────────────
 
   setAspect(aspect) { this._applyAspect(aspect); }

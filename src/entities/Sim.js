@@ -7,7 +7,10 @@ import { Mood }         from './Mood.js';
 import { Personality }  from './Personality.js';
 import { bus }          from '../core/EventBus.js';
 import { GameContext }  from '../core/GameContext.js';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { makeShadowBlob } from '../world/procTextures.js';
+import { Batch } from '../world/geometry.js';
+import { surface } from '../world/materials.js';
 import { poseGeometry, poseValues, DEFAULT_POSE, NEUTRAL_POSE, POSE_BLEND } from './SimPose.js';
 import { RIG, STAGES, STAGE_LABEL, ELDER_HAIR, stageSpec, labelHeight } from './SimBody.js';
 
@@ -107,19 +110,17 @@ export class Sim {
     this.mesh.add(this._figure);
 
     const kind = genderKind(this.gender);
-    const skinMat = new THREE.MeshLambertMaterial({ color: this.appearance.skinTone });
-    const hairMat = new THREE.MeshLambertMaterial({ color: this.appearance.hairColor });
-    const outfitMat = new THREE.MeshLambertMaterial({ color });
-    const lowerMat = new THREE.MeshLambertMaterial({ color: new THREE.Color(color).multiplyScalar(0.58) });
-    const shoeMat = new THREE.MeshLambertMaterial({ color: 0x292624 });
-    const add = (geometry, material, x, y, z = 0, rotationZ = 0, parent = this._figure) => {
-      const part = new THREE.Mesh(geometry, material);
-      part.position.set(x, y, z);
-      part.rotation.z = rotationZ;
-      part.castShadow = false;
-      part.receiveShadow = false;
-      parent.add(part);
-      return part;
+    const shirt = color, trousers = new THREE.Color(color).lerp(new THREE.Color(0x2c3444), 0.62).getHex();
+    const skin = this.appearance.skinTone;
+    const darker = (hex, k) => new THREE.Color(hex).multiplyScalar(k).getHex();
+    // One batch per joint: everything that moves together is one mesh per
+    // surface class. Returns the meshes so life stages can thicken the limbs.
+    const parts = (parent, fill) => {
+      const batch = new Batch({ indoor: true });
+      fill(batch);
+      const before = parent.children.length;
+      batch.build(parent);
+      return parent.children.slice(before);
     };
     // Limbs live in pivot groups (hip/shoulder joints) so the walk cycle can
     // swing leg+shoe / arm as one unit around the joint.
@@ -142,21 +143,26 @@ export class Sim {
     const hipHalf = R.hipR * (kind === 'female' ? 1.06 : 1.0);
 
     // Legs
-    const thighGeo = new THREE.CapsuleGeometry(R.legR, R.kneeDrop - R.legR * 2, 4, 10);
-    const shinGeo  = new THREE.CapsuleGeometry(R.legR * 0.86, R.shinDrop - R.legR * 1.9, 4, 10);
-    const shoeGeo  = new THREE.BoxGeometry(0.17, 0.09, 0.30);
     const legL = pivot(-hipHalf * 0.55, R.hipY);
     const legR = pivot( hipHalf * 0.55, R.hipY);
     const kneeL = pivot(0, -R.kneeDrop, 0, legL);
     const kneeR = pivot(0, -R.kneeDrop, 0, legR);
-    this._legMeshes = [
-      add(thighGeo, lowerMat, 0, -R.kneeDrop / 2, 0, 0, legL),
-      add(thighGeo, lowerMat, 0, -R.kneeDrop / 2, 0, 0, legR),
-      add(shinGeo, lowerMat, 0, -R.shinDrop / 2, 0, 0, kneeL),
-      add(shinGeo, lowerMat, 0, -R.shinDrop / 2, 0, 0, kneeR),
-    ];
-    add(shoeGeo, shoeMat, 0, -R.shinDrop - 0.02, 0.055, 0, kneeL);
-    add(shoeGeo, shoeMat, 0, -R.shinDrop - 0.02, 0.055, 0, kneeR);
+    this._legMeshes = [];
+    for (const leg of [legL, legR]) {
+      this._legMeshes.push(...parts(leg, b => b.add('cloth',
+        new THREE.CapsuleGeometry(R.legR, R.kneeDrop - R.legR * 2 + 0.05, 4, 12), trousers, { y: -R.kneeDrop / 2 })));
+    }
+    for (const knee of [kneeL, kneeR]) {
+      this._legMeshes.push(...parts(knee, b => {
+        b.add('cloth', new THREE.CylinderGeometry(R.legR * 0.94, R.legR * 0.8, R.shinDrop, 14), trousers, { y: -R.shinDrop / 2 + 0.01 });
+        b.add('cloth', new THREE.CylinderGeometry(R.legR * 0.84, R.legR * 0.84, 0.025, 14), darker(trousers, 0.82), { y: -R.shinDrop + 0.012 });
+      }));
+      parts(knee, b => {
+        const y = -R.shinDrop - 0.02;
+        b.cushion('fabric', 0x3a332e, 0.125, 0.105, 0.27, 0, y + 0.002, 0.05, { square: 0.55 });
+        b.box('rubber', 0xe9e4d8, 0.125, 0.022, 0.275, 0, y - 0.033, 0.05, { r: 0.01 });
+      });
+    }
 
     // Upper body group: pivots at the hip so `stoop` leans the whole trunk.
     const upper = new THREE.Group();
@@ -171,28 +177,38 @@ export class Sim {
     const torso = new THREE.Group();
     upper.add(torso);
     this._torso = torso;
-    add(new THREE.CylinderGeometry(R.waistR, hipHalf, 0.20, 16), lowerMat, 0, up(R.hipY + 0.08), 0, 0, torso);
-    add(new THREE.CylinderGeometry(chest * 0.94, R.waistR, 0.30, 18), outfitMat, 0, up(1.06), 0, 0, torso);
-    add(new THREE.CylinderGeometry(chest * 0.86, chest * 0.99, 0.20, 18), outfitMat, 0, up(1.24), 0, 0, torso);
-    // Rounded shoulders: without these the trunk ends in a hard rim.
-    for (const sx of [-1, 1]) {
-      add(new THREE.SphereGeometry(chest * 0.42, 10, 8), outfitMat, sx * chest * 0.82, up(R.shoulderY), 0, 0, torso)
-        .scale.set(1, 0.9, 1);
-    }
+    parts(torso, b => {
+      const at = (y) => ({ y: up(y), scale: new THREE.Vector3(1, 1, 0.78) });
+      b.add('cloth', new THREE.CylinderGeometry(R.waistR * 1.04, hipHalf, 0.18, 20), trousers, at(R.hipY + 0.06));
+      b.add('cloth', new THREE.SphereGeometry(hipHalf, 18, 10), trousers, { y: up(R.hipY), scale: new THREE.Vector3(1, 0.5, 0.8) });
+      b.add('fabric', new THREE.CylinderGeometry(R.waistR * 1.09, R.waistR * 1.09, 0.035, 20), 0x4a3526, at(R.hipY + 0.145));
+      b.add('metal', new THREE.BoxGeometry(0.045, 0.032, 0.012), 0xd9c27c, { y: up(R.hipY + 0.145), z: R.waistR * 0.86 });
+      // Shirt: waist → chest → shoulder yoke, with a hem and a collar.
+      b.add('cloth', new THREE.CylinderGeometry(chest * 0.96, R.waistR * 1.08, 0.3, 20), shirt, at(1.09));
+      b.add('cloth', new THREE.SphereGeometry(chest * 0.99, 20, 12), shirt, { y: up(1.225), scale: new THREE.Vector3(1, 0.62, 0.8) });
+      b.add('cloth', new THREE.CylinderGeometry(R.waistR * 1.13, R.waistR * 1.13, 0.028, 20), darker(shirt, 0.82), at(0.965));
+      b.add('cloth', new THREE.TorusGeometry(0.068, 0.018, 8, 18), darker(shirt, 1.2), { y: up(1.335), rx: Math.PI / 2 });
+      for (let i = 0; i < 3; i++) b.ball('plastic', darker(shirt, 1.45), 0.011, 0, up(1.04 + i * 0.085), chest * (0.71 + i * 0.05), { seg: 8 });
+      // Rounded shoulders: without these the trunk ends in a hard rim.
+      for (const sx of [-1, 1]) {
+        b.add('cloth', new THREE.SphereGeometry(chest * 0.4, 14, 10), shirt, { x: sx * chest * 0.8, y: up(R.shoulderY - 0.012) });
+      }
+    });
 
     // Arms: sleeve + bare forearm + hand. A single skin-coloured capsule read as
     // a pale stripe stuck to the torso; the sleeve is what makes the figure look
     // dressed instead of like a mannequin.
-    const sleeveGeo = new THREE.CapsuleGeometry(R.armR * 1.12, 0.13, 4, 10);
-    const armGeo    = new THREE.CapsuleGeometry(R.armR, 0.19, 4, 10);
-    const handGeo   = new THREE.SphereGeometry(R.armR * 1.45, 8, 6);
     const armL = pivot(-chest * 0.95, up(R.shoulderY), -0.06, torso);
     const armR = pivot( chest * 0.95, up(R.shoulderY),  0.06, torso);
     this._armMeshes = [];
     for (const arm of [armL, armR]) {
-      this._armMeshes.push(add(sleeveGeo, outfitMat, 0, -0.11, 0, 0, arm));
-      this._armMeshes.push(add(armGeo, skinMat, 0, -0.33, 0, 0, arm));
-      add(handGeo, skinMat, 0, -0.47, 0, 0, arm).scale.set(0.9, 1.1, 0.8);
+      this._armMeshes.push(...parts(arm, b => {
+        b.add('cloth', new THREE.CapsuleGeometry(R.armR * 1.16, 0.12, 4, 12), shirt, { y: -0.1 });
+        b.add('cloth', new THREE.CylinderGeometry(R.armR * 1.22, R.armR * 1.26, 0.03, 14), darker(shirt, 0.82), { y: -0.185 });
+        b.add('skin', new THREE.CylinderGeometry(R.armR * 0.98, R.armR * 0.72, 0.26, 12), skin, { y: -0.31 });
+        b.add('skin', new THREE.SphereGeometry(R.armR * 1.1, 12, 9), skin, { y: -0.46, scale: new THREE.Vector3(0.72, 1.25, 0.95) });
+        b.add('skin', new THREE.CapsuleGeometry(0.015, 0.035, 3, 8), skin, { y: -0.45, z: 0.045, rx: -0.4 });
+      }));
     }
 
     this._limbs = { legL, legR, kneeL, kneeR, armL, armR };
@@ -206,38 +222,47 @@ export class Sim {
     head.position.y = up(R.neckY);
     upper.add(head);
     this._head = head;
-    add(new THREE.CylinderGeometry(0.055, 0.065, 0.09, 10), skinMat, 0, 0, 0, 0, head);
-    add(new THREE.SphereGeometry(R.headR, 18, 14), skinMat, 0, R.headY - R.neckY, 0, 0, head)
-      .scale.set(0.94, 1.14, 1.0);       // taller than wide, like a skull
-    // Brow/jaw shading break so the face isn't one smooth ball at any zoom.
-    add(new THREE.SphereGeometry(R.headR * 0.92, 14, 10), skinMat, 0, R.headY - R.neckY - 0.05, 0.02, 0, head)
-      .scale.set(0.9, 0.7, 0.92);
+    const hy = R.headY - R.neckY, r = R.headR;
+    parts(head, b => {
+      b.add('skin', new THREE.CylinderGeometry(0.052, 0.062, 0.12, 14), skin, { y: 0.0 });
+      b.add('skin', new THREE.SphereGeometry(r, 24, 18), skin, { y: hy, scale: new THREE.Vector3(0.94, 1.14, 1) });
+      // Jaw, nose and ears: enough planes for light to find a face.
+      b.add('skin', new THREE.SphereGeometry(r * 0.8, 18, 12), skin, { y: hy - 0.055, z: 0.022, scale: new THREE.Vector3(0.95, 0.86, 1) });
+      b.add('skin', new THREE.SphereGeometry(0.019, 10, 8), darker(skin, 0.96), { y: hy - 0.022, z: r * 1.02, scale: new THREE.Vector3(0.85, 1.3, 1) });
+      for (const sx of [-1, 1]) {
+        b.add('skin', new THREE.SphereGeometry(0.026, 10, 8), darker(skin, 0.94), { x: sx * r * 0.93, y: hy - 0.01, scale: new THREE.Vector3(0.45, 1.2, 0.9) });
+        b.add('ceramic', new THREE.SphereGeometry(0.02, 12, 9), 0xfbfaf6, { x: sx * 0.05, y: hy + 0.012, z: r * 0.88, scale: new THREE.Vector3(1.15, 0.85, 0.6) });
+        b.add('ceramic', new THREE.SphereGeometry(0.0115, 10, 8), 0x33251d, { x: sx * 0.049, y: hy + 0.011, z: r * 0.955, scale: new THREE.Vector3(1, 1.1, 0.5) });
+        b.box('cloth', darker(this.appearance.hairColor, 0.8), 0.044, 0.009, 0.01, sx * 0.051, hy + 0.043, r * 0.91, { r: 0.003, rz: sx * -0.12 });
+      }
+      b.box('skin', new THREE.Color(skin).lerp(new THREE.Color(0x9c3f3a), 0.5).getHex(), 0.052, 0.011, 0.01, 0, hy - 0.071, r * 0.9, { r: 0.004 });
+    });
 
     // Hair silhouettes deliberately differ so gender presentation stays legible
     // without relying only on colour or the marker above the Sim.
-    const hairY = R.headY - R.neckY + 0.03;
-    const crown = add(
-      new THREE.SphereGeometry(R.headR * 1.06, 18, 12, 0, Math.PI * 2, 0, Math.PI * 0.58),
-      hairMat, 0, hairY, 0, 0, head);
-    crown.scale.set(1.0, 1.05, 1.02);
-    this._hairMeshes = [crown];
-    if (kind === 'female') {
-      const bun = add(new THREE.SphereGeometry(R.headR * 0.8, 12, 10), hairMat, 0, hairY - 0.11, -0.08, 0, head);
-      bun.scale.set(1.1, 1.35, 0.7);
-      this._hairMeshes.push(bun);
-      this._hairMeshes.push(
-        add(new THREE.CapsuleGeometry(0.036, 0.16, 3, 8), hairMat, -R.headR * 0.95, hairY - 0.12, 0, -0.06, head),
-        add(new THREE.CapsuleGeometry(0.036, 0.16, 3, 8), hairMat,  R.headR * 0.95, hairY - 0.12, 0,  0.06, head));
-    } else if (kind === 'other') {
-      const tuft = add(new THREE.ConeGeometry(0.09, 0.17, 8), hairMat, 0.03, hairY + 0.11, 0, 0, head);
-      tuft.rotation.z = -0.18;
-      this._hairMeshes.push(tuft);
+    const hairY = hy + 0.03;
+    const hair = [];
+    const crownGeo = new THREE.SphereGeometry(r * 1.09, 24, 14, 0, Math.PI * 2, 0, Math.PI * 0.56);
+    hair.push(crownGeo.rotateX(-0.32).scale(1.0, 1.08, 1.03).translate(0, hairY - 0.006, -0.01));
+    // A fringe breaks the bowl line across the forehead.
+    for (const [x, tilt] of [[-0.06, 0.5], [0, 0.15], [0.055, -0.35]]) {
+      hair.push(new THREE.SphereGeometry(0.05, 12, 8).scale(1.1, 0.55, 0.55).rotateZ(tilt).translate(x, hairY + 0.075, r * 0.8));
     }
+    if (kind === 'female') {
+      hair.push(new THREE.SphereGeometry(r * 0.95, 18, 12).scale(1.02, 1.3, 0.62).translate(0, hairY - 0.1, -0.075));
+      for (const sx of [-1, 1]) hair.push(new THREE.CapsuleGeometry(0.036, 0.17, 4, 10).rotateZ(sx * 0.06).translate(sx * r * 0.93, hairY - 0.115, 0));
+    } else if (kind === 'other') {
+      hair.push(new THREE.ConeGeometry(0.075, 0.17, 12).rotateZ(-0.35).translate(0.04, hairY + 0.13, 0.02));
+    }
+    const hairMat = surface('hair', { indoor: true, color: this.appearance.hairColor, unique: true });
+    this._hairMeshes = [new THREE.Mesh(mergeGeometries(hair), hairMat)];
+    this._hairMeshes[0].castShadow = true;
+    head.add(this._hairMeshes[0]);
     this._hairMat = hairMat;
 
     // Contact shadow under the feet — the single biggest cue that the figure is
     // standing on the floor rather than hovering over it.
-    const blob = makeShadowBlob(1.05, 1.05);
+    const blob = makeShadowBlob(0.78, 0.62);
     if (blob) this.mesh.add(blob);
 
     // Click target pinned to the Sim's *logical* tile. An interaction pose can
