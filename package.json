@@ -29,14 +29,15 @@
     "globals": "^17.7.0",
     "typescript": "^6.0.3",
     "vite": "^6.4.1",
-    "vitest": "^4.1.9"
+    "vitest": "^4.1.9",
+    "wrangler": "^4.177.0"
   },
   "engines": {
     "node": ">=20.19"
   },
   "overrides": {
     "vitest": {
-      "vite": "$vite"
+      "vite": "^6.4.1"
     }
   }
 }

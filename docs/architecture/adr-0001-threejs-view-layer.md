@@ -2,7 +2,7 @@
 
 ## Status
 
-Accepted
+Accepted. The import-map part is superseded: modules are resolved by Vite in development and in the build (ADR-0011). View-layer-only stands.
 
 ## Date
 

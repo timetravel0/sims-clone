@@ -1,6 +1,6 @@
 # ADR-0010 — Procedural presentation layer (bodies, poses, textures, decor, indoor light)
 
-- **Status**: Accepted
+- **Status**: Accepted — partly superseded by ADR-0011 (walls, interior shadows, shadow cadence, lights)
 - **Date**: 2026-07-26
 - **Supersedes / relates to**: ADR-0001 (Three.js as a write-only view layer)
 

@@ -72,6 +72,7 @@ export class LightField {
       const c = new THREE.Color(light.color ?? 0xffd9a0);
       lamps.push({ x: f.gx, z: f.gz, c, power: light.intensity ?? 1, range: light.range ?? 6 });
     }
+    const spill = Math.min(1, lamps.length / 4);
     const boxes = furniture.filter(f => !f.overhead);
 
     for (let j = 0; j < h; j++) {
@@ -79,7 +80,8 @@ export class LightField {
       for (let i = 0; i < w; i++) {
         const x = (i + 0.5) / PER_TILE - 0.5;
         const gx = Math.round(x), gz = Math.round(z);
-        let r = 0, g = 0, b = 0;
+        // A lit house is never pitch dark in the next room.
+        let r = spill * 0.17, g = spill * 0.135, b = spill * 0.1;
         // Perimeter texels stand for the wall face of the tile just inside.
         const lx = Math.min(W - 1.51, Math.max(0.51, x)), lz = Math.min(H - 1.51, Math.max(0.51, z));
         for (const lamp of lamps) {

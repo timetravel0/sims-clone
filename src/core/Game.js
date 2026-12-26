@@ -819,6 +819,11 @@ export class Game {
       });
     });
     applyActive(this.clock.speed); // reflect the default preset
+    // A loaded game brings its own speed and may be paused.
+    this._syncClockControls = () => {
+      applyActive(this.clock.speed);
+      if (q('btn-pause')) q('btn-pause').textContent = this.clock.paused ? '▶ Resume' : '⏸ Pause';
+    };
     q('btn-rel')?.addEventListener('click', () => {
       const el = q('rel-panel');
       // The panel starts hidden via CSS with an EMPTY inline style, so the
@@ -1025,6 +1030,7 @@ export class Game {
     this.tick = state.tick ?? this.tick ?? 0;
     this.simulationTimeSeconds = state.simulationTimeSeconds ?? state.tick ?? this.simulationTimeSeconds ?? 0;
     Object.assign(this.clock, state.clock);
+    this._syncClockControls?.();
     if (this.dayNight && state.dayNight?.time !== undefined) {
       this.dayNight.time = state.dayNight.time;
       this.dayNight.totalDays = state.dayNight.totalDays ?? 0;

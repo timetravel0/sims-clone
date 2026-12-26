@@ -4,7 +4,7 @@ This document describes the current implementation state of the codebase. The ru
 
 ## Architecture
 
-The project is a browser-based Three.js application using vanilla ES modules. There is no bundler step: `index.html` loads `src/main.js` through an import map.
+The project is a browser-based Three.js application using vanilla ES modules. Vite serves it in development and builds it for release; `index.html` loads `src/main.js`.
 
 `src/core/Game.js` is the composition root. It creates the renderer, scene, world, camera, Sims, UI panels, persistence, social systems, population/visitor systems and the simulation loop. Three.js remains the view layer; simulation state lives in entities and systems, with shared communication through `src/core/EventBus.js`.
 
@@ -64,7 +64,7 @@ The project is a browser-based Three.js application using vanilla ES modules. Th
 | Folder | Responsibility |
 |---|---|
 | `src/core` | Game orchestration, loop, event bus, life-event bus and clock helpers. |
-| `src/world` | World grid, pathing, doors, day/night cycle, build placement, walls and room utilities. |
+| `src/world` | World grid, pathing, doors, day/night cycle, build placement, walls and room utilities. View side: `materials.js` (every surface), `geometry.js` (soft primitives, batching), `HouseShell.js` (building and cutaway), `LightField.js` (lamp light and occlusion), `Quality.js` (measured tiers), `CameraControls.js` (mouse and touch). See ADR-0011. |
 | `src/entities` | Sims, furniture, needs, mood, personality and emotions. |
 | `src/ai` | Utility AI, action FSM, walking, object usage, visitor actions and social actions. |
 | `src/systems` | Social state, population, visitors, memories, narrative, God Mode, careers, aging, schedules, skills, weather, romance, persistence and logging. |

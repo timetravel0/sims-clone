@@ -1,0 +1,18 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  // Must match the Worker's name in the dashboard, or Workers Builds fails.
+  "name": "sims-clone",
+  "compatibility_date": "2026-12-26",
+
+  // Files only: no "main", so no code of ours runs on Cloudflare and there are
+  // no secrets. Requests for static assets are free and unlimited on every plan.
+  "assets": {
+    "directory": "./dist",
+    "not_found_handling": "none"
+  },
+
+  // Closed by default: the first deploy is reachable by nobody. Who may open the
+  // game, and at which address, is decided afterwards — see README, "Publishing".
+  "workers_dev": false,
+  "preview_urls": false
+}
