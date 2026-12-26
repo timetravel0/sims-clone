@@ -1,5 +1,6 @@
 import { bus }                from '../core/EventBus.js';
 import { NEED_KEYS }          from '../entities/SimNeeds.js';
+import { actionText, clockText, signed, tidy } from './text.js';
 
 const NEED_LABEL = {
   hunger: 'Hunger', energy: 'Energy', bladder: 'Bladder',
@@ -26,6 +27,11 @@ export class SimStatusLog {
     this._logEl     = document.getElementById('story-log');
     this._simId     = null;
     this._lastNeeds = {};
+
+    // On a phone the story opens on demand: the house comes first.
+    if (globalThis.matchMedia?.('(max-width:760px), (max-height:480px) and (pointer:coarse)').matches) {
+      document.getElementById('story-panel')?.classList.add('hidden');
+    }
 
     // Close button for story panel
     const closeBtn = document.getElementById('btn-story-close');
@@ -60,7 +66,7 @@ export class SimStatusLog {
     bus.on('sim:action', ({ simId, label }) => {
       if (simId !== window._game?.selectedSim?.id) return;
       if (this._statusEl) {
-        this._statusEl.textContent = label ? `▶ ${label}` : '';
+        this._statusEl.textContent = label ? `▶ ${actionText(label)}` : '';
       }
     });
 
@@ -81,7 +87,7 @@ export class SimStatusLog {
     bus.on('social:interaction', e => {
       if (!isHH(e.simA) && !isHH(e.simB)) return;
       this._addEntry({
-        text: `${e.nameA} → ${e.nameB}: ${e.type}${e.accepted === false ? ' rejected' : ''} (${e.score > 0 ? '+' : ''}${Math.round(e.score)})`,
+        text: `${e.nameA} → ${e.nameB}: ${e.type}${e.accepted === false ? ' rejected' : ''} (${signed(e.score)})`,
         cat:  e.accepted === false || e.score < 0 ? 'drama' : 'positive',
       });
     });
@@ -89,7 +95,7 @@ export class SimStatusLog {
       if (!label) return;
       const sim = window._game?.sims?.find(s => s.id === simId);
       if (!isHH(sim)) return;
-      this._addEntry({ text: `${sim.name}: ${label}`, cat: 'action' });
+      this._addEntry({ text: `${sim.name}: ${actionText(label)}`, cat: 'action' });
     });
     bus.on('mood:change', ({ simName, tier }) => {
       const sim = window._game?.sims?.find(s => s.name === simName);
@@ -120,9 +126,6 @@ export class SimStatusLog {
 
   _addEntry({ text, cat = 'neutral' }) {
     if (!this._logEl || !text) return;
-    const hour = window._game?.clock?.hour ?? 0;
-    const hh   = String(Math.floor(hour)).padStart(2,'0');
-    const mm   = String(Math.round((hour % 1) * 60)).padStart(2,'0');
 
     const entry = document.createElement('div');
     entry.className = `log-entry cat-${cat}`;
@@ -131,8 +134,8 @@ export class SimStatusLog {
                        gossip:'#ce93d8', action:'#80cbc4', need:'#ffcc80' }[cat] || '#555';
     entry.innerHTML = `
       <span class="log-dot" style="background:${dotColor}"></span>
-      <span class="log-time">${hh}:${mm}</span>
-      <span class="log-text">${text}</span>`;
+      <span class="log-time">${clockText(window._game?.clock?.hour)}</span>
+      <span class="log-text">${tidy(text)}</span>`;
 
     this._logEl.appendChild(entry);
     // Keep last 120 entries

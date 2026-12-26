@@ -11,6 +11,7 @@ const WINDOWS = [
   ['#phone-panel', null, 'Phone'],
   ['#memory-inspector-panel', null, 'Memories'],
   ['#career-panel', null, 'Career'],
+  ['#settings-panel', null, 'Settings'],
   ['#catalogue-panel', null, 'Catalogue'],
   ['#expand-menu', null, 'Expand lot'],
   ['#save-slot-panel', '.ss-modal', 'Save / Load'],

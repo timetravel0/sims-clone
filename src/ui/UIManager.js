@@ -48,7 +48,7 @@ export class UIManager {
       if (window._game?.selectedSim?.id === simId) this._panel.update(values);
     });
 
-    bus.on('daynight:update', ({ hour }) => this._clock.update(hour));
+    bus.on('daynight:update', ({ hour, time }) => this._clock.update(hour, time));
     bus.on('lifecycle:stageChanged', ({ sim, newStage }) => {
       if (window._game?.selectedSim?.id === sim.id) this._panel.setIdentity(sim.gender, newStage);
     });

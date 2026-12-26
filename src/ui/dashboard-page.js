@@ -6,6 +6,7 @@
  * No build step / no imports: pure DOM + cross-window read of the running game.
  */
 import { DIMENSIONS } from '../config/interactions.js';
+import { actionText } from './text.js';
 
 const COLD = new Set(['resentment', 'fear']);
 const NEG  = new Set(['argue', 'insult', 'confront', 'avoid', 'reject_flirt']);
@@ -370,7 +371,7 @@ function renderAI(g) {
     html += `<div class="muted">No decision recorded.</div>`;
   } else {
     html += `<table><tbody>`;
-    html += `<tr><td>Action</td><td>${esc(dec.label ?? dec.verb ?? dec.action ?? '—')}</td></tr>`;
+    html += `<tr><td>Action</td><td>${esc(actionText(dec.label ?? dec.verb ?? dec.action) || '—')}</td></tr>`;
     if (dec.score != null) html += `<tr><td>Score</td><td>${(+dec.score).toFixed(2)}</td></tr>`;
     if (dec.need)  html += `<tr><td>Need</td><td>${esc(dec.need)}</td></tr>`;
     if (dec.goal)  html += `<tr><td>Goal</td><td>${esc(dec.goal)}</td></tr>`;

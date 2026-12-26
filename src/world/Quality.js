@@ -140,9 +140,9 @@ export function chooseQuality({ width, height, dpr, search = '' } = {}) {
 /**
  * Watches real frame intervals and lowers the pixel ratio when the device cannot
  * keep up (a phone that is hot, a window on a 4K screen). It only ever steps
- * down, in quarter steps and never below 1, so it cannot oscillate.
+ * down, in quarter steps and never below the tier's floor, so it cannot oscillate.
  */
-export function createFrameGovernor({ ratio, onChange, slowMs = 40, windowFrames = 90 }) {
+export function createFrameGovernor({ ratio, onChange, floor = 1, slowMs = 40, windowFrames = 90 }) {
   let current = ratio, total = 0, n = 0;
   return {
     get ratio() { return current; },
@@ -154,8 +154,8 @@ export function createFrameGovernor({ ratio, onChange, slowMs = 40, windowFrames
       if (n < windowFrames) return;
       const mean = total / n;
       total = 0; n = 0;
-      if (mean > slowMs && current > 1) {
-        current = Math.max(1, current - 0.25);
+      if (mean > slowMs && current > floor) {
+        current = Math.max(floor, current - 0.25);
         onChange(current);
       }
     },

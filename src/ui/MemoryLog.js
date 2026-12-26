@@ -1,6 +1,7 @@
 import { bus }         from '../core/EventBus.js';
 import { EMOTION_DEF } from '../entities/SimEmotions.js';
 import { nameOf }      from './nameOf.js';
+import { clockText, signed, tidy } from './text.js';
 
 // memory:recorded comes from two MemorySystems: the per-Sim one sets a human-readable
 // `description`, but the singleton (systems/MemorySystem) stores only `type` + `data`,
@@ -84,7 +85,7 @@ export class MemoryLog {
     el.className = 'ml-entry ml-enter';
     el.innerHTML = `
       <span class="ml-icon">${cs.icon}</span>
-      <span class="ml-text" style="color:${cs.color}">${text}</span>
+      <span class="ml-text" style="color:${cs.color}">${tidy(text)}</span>
       <span class="ml-time">${this._clock()}</span>
     `;
     this._list.appendChild(el);
@@ -96,10 +97,7 @@ export class MemoryLog {
     this._entries.push({ id, expiresAt: now + ENTRY_LIFETIME_MS });
   }
 
-  _clock() {
-    const h = window._game?.clock?.hour ?? 0;
-    return `${String(h).padStart(2,'0')}:00`;
-  }
+  _clock() { return clockText(window._game?.clock?.hour); }
 
   _startCleanup() {
     setInterval(() => {
@@ -192,7 +190,7 @@ export class MemoryLog {
       .ml-exit  { opacity: 0; transform: translateX(-10px); }
       .ml-icon  { flex-shrink: 0; font-size: 12px; }
       .ml-text  { flex: 1; line-height: 1.35; }
-      .ml-time  { flex-shrink: 0; color: #555; font-size: 9px; }
+      .ml-time  { flex-shrink: 0; color: #8fa3c4; font-size: 9px; }
     `;
     document.head.appendChild(s);
   }
@@ -210,7 +208,7 @@ export class MemoryLog {
     bus.on('social:interaction', ({ idA, idB, delta, type }) => {
       if (!hh(idA) && !hh(idB)) return;
       const cat = (delta ?? 0) >= 0 ? 'social_pos' : 'social_neg';
-      this._push(cat, `${nameOf(idA)} → ${nameOf(idB)}: ${type ?? 'chat'} (Δ${delta >= 0 ? '+' : ''}${delta})`);
+      this._push(cat, `${nameOf(idA)} → ${nameOf(idB)}: ${type ?? 'chat'} (${signed(delta)})`);
     });
 
     bus.on('goal:completed', ({ simId, goal }) => {

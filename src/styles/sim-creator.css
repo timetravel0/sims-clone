@@ -1,11 +1,11 @@
 /* sim-creator.css — first-run onboarding modal. */
 #sim-creator {
   display:none; position:fixed; inset:0; z-index:100;
-  background:rgba(8,7,6,0.92); align-items:center; justify-content:center;
+  background:radial-gradient(ellipse at center, rgba(10,16,30,.34) 0%, rgba(10,16,30,.62) 100%); align-items:center; justify-content:center;
 }
 #sim-creator .sc-modal {
   width:520px; max-width:94vw; max-height:90vh; overflow-y:auto;
-  background:rgba(22,21,18,0.99); border:1px solid rgba(255,255,255,0.12);
+  background:rgba(20,28,46,0.96); box-shadow:0 18px 60px rgba(0,0,0,.45); border:1px solid rgba(255,255,255,0.12);
   border-radius:14px; color:#ddd; font-size:13px;
 }
 .sc-header { font-size:18px; font-weight:700; color:#fff; padding:18px 22px 4px; }

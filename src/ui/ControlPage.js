@@ -172,6 +172,7 @@ export class ControlPage {
 
   /** Debounced write of the whole cfg to disk (dev-server /admin/save). */
   _persist() {
+    if (!import.meta.env?.DEV) return;      // only the dev server can write the file
     if (this._saveTimer) clearTimeout(this._saveTimer);
     this._saveTimer = setTimeout(() => {
       try { fetch('/admin/save', { method: 'POST', body: JSON.stringify(cfg, null, 2) }).catch(() => {}); }

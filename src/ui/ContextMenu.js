@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { objectName } from './text.js';
 
 /**
  * ContextMenu — right-click on a Sim or furniture tile shows available
@@ -150,14 +151,14 @@ export class ContextMenu {
       });
     } else if (!busy) {
       items.push({
-        label: `🛋 Use ${fur.id} · ${Math.round(fur.condition ?? 100)}%`,
+        label: `🛋 Use ${objectName(fur.id)} · ${Math.round(fur.condition ?? 100)}%`,
         action: () => this._triggerUse(selectedSim, fur),
       });
     }
     if (fur.social && !fur.broken && !busy) {
       for (const other of otherSims) {
         items.push({
-          label:  `👥 Invite ${other.name} to ${fur.id}`,
+          label:  `👥 Invite ${other.name} to the ${objectName(fur.id)}`,
           action: () => this._triggerSocialFurniture(selectedSim, other, fur),
         });
       }

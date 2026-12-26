@@ -1,0 +1,92 @@
+/* mobile.css — phones and other small or touch screens. Loaded last, so it only
+   has to say what differs. The house keeps the middle of the screen: controls
+   sit in one bar at the bottom, panels open as sheets above it. */
+
+:root { --safe-b:env(safe-area-inset-bottom, 0px); --safe-l:env(safe-area-inset-left, 0px); --safe-r:env(safe-area-inset-right, 0px); --safe-t:env(safe-area-inset-top, 0px); }
+
+@media (pointer:coarse) {
+  .for-mouse { display:none; }
+  .for-touch { display:inline; }
+  /* Nothing on the HUD should start a text selection or a magnifier. */
+  #toolbar, #camera-controls, #sim-selector, #needs-panel, .ui-window-bar { -webkit-user-select:none; user-select:none; -webkit-touch-callout:none; }
+  #canvas-container canvas { -webkit-touch-callout:none; -webkit-user-select:none; user-select:none; }
+  /* Below 16px Safari zooms the page into a focused field. */
+  input, select, textarea { font-size:16px !important; }
+  .ui-window-minimize { width:36px; height:30px; }
+}
+
+@media (max-width:760px), (max-height:480px) and (pointer:coarse) {
+  html, body { height:100dvh; touch-action:manipulation; }
+
+  /* ── Bottom bar: time on one row, everything else on a scrolling row ── */
+  #toolbar {
+    flex-wrap:wrap; gap:6px; justify-content:flex-start;
+    padding:6px calc(8px + var(--safe-r)) calc(6px + var(--safe-b)) calc(8px + var(--safe-l));
+  }
+  .tb-cluster { padding:3px 5px; gap:5px; border-radius:10px; }
+  .tb-time { flex:1 1 100%; justify-content:space-between; }
+  .tb-modes { flex:1 1 0; min-width:0; overflow-x:auto; -webkit-overflow-scrolling:touch; scrollbar-width:none; }
+  .tb-files { flex:0 0 auto; }
+  .tb-modes::-webkit-scrollbar { display:none; }
+  #toolbar button { min-height:40px; padding:5px 11px; white-space:nowrap; flex:0 0 auto; }
+  #speed-label { display:none; }              /* the lit button already says it */
+  .tb-info { margin-left:0; }
+
+  /* ── Camera: one compact row under the badge ── */
+  #camera-controls { top:calc(46px + var(--safe-t)); left:auto; right:calc(8px + var(--safe-r)); transform:none; flex-direction:column; align-items:stretch; gap:5px; padding:5px; }
+  #camera-controls button { min-height:36px; min-width:78px; font-size:11px; }
+  #btn-zoom-in, #btn-zoom-out { display:none; }   /* pinch does it */
+  #corner { top:calc(8px + var(--safe-t)); right:calc(8px + var(--safe-r)); }
+  #btn-settings { min-height:32px; }
+  #settings-panel { top:calc(46px + var(--safe-t)); right:8px; left:8px; width:auto; z-index:75; }
+
+  #hint { bottom:auto; top:calc(14px + var(--safe-t)); left:calc(10px + var(--safe-l)); transform:none; white-space:normal; width:130px; font-size:10px; line-height:1.35; }
+  #action-queue { top:calc(64px + var(--safe-t)); left:calc(8px + var(--safe-l)); }
+
+  /* ── Needs: a flat card that leaves the house in view ── */
+  #needs-panel { left:8px; right:8px; bottom:calc(112px + var(--safe-b)); width:auto; min-width:0; padding:7px 11px 6px; }
+  #needs-panel h3 { display:inline-block; font-size:13px; margin:0 8px 0 0; }
+  #sim-identity, #sim-mood { display:inline-flex; margin:0 6px 3px 0; font-size:11px; }
+  #sim-traits, #sim-missing { display:none; }
+  #sim-status { display:block; margin-bottom:4px; min-height:13px; }
+  #needs-bars { column-gap:12px; row-gap:0; }
+  .need-row { margin-bottom:2px; gap:5px; }
+  .need-label { width:50px; }
+  .need-bar-bg { height:7px; }
+  #needs-panel > .ui-window-bar { margin:-3px -5px 4px; padding:1px 4px 3px 6px; }
+
+  #sim-selector { left:8px; right:100px; bottom:calc(272px + var(--safe-b)); overflow-x:auto; scrollbar-width:none; }
+  /* With the needs card folded away the portraits come down to meet it. */
+  body:has(#needs-panel.ui-window-minimized) #sim-selector { bottom:calc(158px + var(--safe-b)); }
+  .sim-portrait { flex:0 0 auto; height:46px; }
+
+  /* ── Panels open as sheets over the needs card ── */
+  #story-panel, #rel-panel, #skill-panel, #graph-panel, #god-panel, #lifecycle-panel, #build-panel, #experiment-panel {
+    left:8px; right:8px; top:auto; bottom:calc(112px + var(--safe-b)); transform:none;
+    width:auto; max-width:none; max-height:42dvh; overflow-y:auto; -webkit-overflow-scrolling:touch; z-index:80;
+  }
+  #story-log { max-height:30dvh; }
+  .log-entry, .catalog-item { font-size:12px; }
+  .log-time { color:#8fa3c4; }
+  #build-catalog { max-height:none; flex-wrap:wrap; }
+  .catalog-item, .bt-tool, #bt-rooms { min-height:38px; padding:6px 10px; font-size:12px; }
+  #memory-log { display:none; }               /* the Story sheet tells the same events */
+  #room-overlay { bottom:auto; top:calc(150px + var(--safe-t)); right:auto; left:8px; }
+  #lifecycle-toast { bottom:calc(330px + var(--safe-b)); left:8px; right:100px; }
+
+  /* ── First screens ── */
+  #sim-creator .sc-modal { max-height:86dvh; }
+  .sc-body { padding:14px 16px; }
+  .sc-footer { position:sticky; bottom:0; background:rgba(20,28,46,.98); padding:12px 16px calc(12px + var(--safe-b)); }
+  .sc-swatch { width:34px; height:34px; }
+  .sc-trait, .sc-radio, .sc-simtab, #sc-addsim, #sc-remsim { min-height:38px; }
+}
+
+/* Phone on its side: height is what is scarce. */
+@media (max-height:480px) and (pointer:coarse) and (orientation:landscape) {
+  .tb-time { flex:0 0 auto; }
+  #needs-panel { left:auto; width:300px; bottom:calc(64px + var(--safe-b)); }
+  #sim-selector { bottom:calc(64px + var(--safe-b)); right:320px; }
+  #camera-controls { flex-direction:row; }
+  #story-panel, #rel-panel, #skill-panel, #graph-panel, #god-panel, #lifecycle-panel, #build-panel { bottom:calc(64px + var(--safe-b)); max-height:60dvh; }
+}

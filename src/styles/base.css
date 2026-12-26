@@ -18,7 +18,8 @@ html, body { width:100%; height:100%; overflow:hidden; background:#0e0d0b;
 /* ── Hint ────────────────────────────────────────────────── */
 #hint {
   position:fixed; bottom:44px; left:50%; transform:translateX(-50%);
-  z-index:45; font-size:11px; color:rgba(255,255,255,0.3);
+  z-index:45; font-size:11px; color:rgba(255,255,255,.86);
+  text-shadow:0 1px 3px rgba(0,0,0,.8);
   pointer-events:none; white-space:nowrap;
 }
 
@@ -136,3 +137,39 @@ html, body { width:100%; height:100%; overflow:hidden; background:#0e0d0b;
 @keyframes lcToastOut {
   to   { opacity:0; transform:translateX(-10px); }
 }
+
+/* Before the household exists there is nothing to control: only the scene shows. */
+.no-game :is(#toolbar, #needs-panel, #story-panel, #sim-selector, #camera-controls,
+  #hint, #action-queue, #memory-log, #btn-settings) { display:none !important; }
+
+.for-touch { display:none; }
+
+/* ── Version badge and settings (top-right corner) ───────── */
+#corner {
+  position:fixed; top:calc(12px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right));
+  z-index:105; display:flex; align-items:center; gap:7px;
+}
+#version-badge {
+  padding:4px 8px; border-radius:7px; background:rgba(14,20,34,.78); color:#dfe8f7;
+  font:600 11px/1.2 ui-monospace,Menlo,monospace; user-select:text;
+}
+#btn-settings {
+  padding:5px 10px; border:1px solid #506b9a; border-radius:7px; cursor:pointer;
+  background:rgba(27,42,69,.92); color:#dbe6f7; font-size:11px; font-weight:600;
+}
+#btn-settings.active { background:#149a86; border-color:#5fe3c8; color:#fff; }
+#settings-panel {
+  display:none; position:fixed; top:calc(48px + env(safe-area-inset-top)); right:12px; z-index:70; width:270px;
+  background:linear-gradient(180deg,#26385a 0%,#182643 55%,#111c33 100%);
+  border:1px solid #55719f; border-radius:13px; padding:12px 15px; color:#cfdaec; font-size:12px;
+  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 6px 20px rgba(0,0,0,.5);
+}
+#settings-panel h3 { font-size:13px; color:#fff; margin-bottom:9px; }
+#settings-panel label { display:block; margin-bottom:4px; color:#aebfda; }
+#settings-panel select {
+  width:100%; padding:7px 8px; border-radius:7px; border:1px solid #506b9a; background:#1b2a45; color:#fff; font-size:13px;
+}
+#settings-panel p { min-height:16px; margin:7px 0; color:#ffd580; font-size:11px; }
+#settings-panel dl { display:grid; grid-template-columns:auto 1fr; gap:4px 12px; font-size:11px; }
+#settings-panel dt { color:#8fa3c4; }
+#settings-panel dd { text-align:right; }

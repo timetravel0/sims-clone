@@ -82,7 +82,7 @@
 }
 .log-entry { display:flex; align-items:flex-start; gap:6px; font-size:10px; }
 .log-dot   { flex-shrink:0; width:6px; height:6px; border-radius:50%; margin-top:3px; }
-.log-time  { color:#444; min-width:40px; flex-shrink:0; }
+.log-time  { color:#8fa3c4; min-width:40px; flex-shrink:0; }
 .log-text  { color:#bbb; line-height:1.4; }
 .cat-drama    .log-text { color:#ef9a9a; }
 .cat-positive .log-text { color:#a5d6a7; }
@@ -365,3 +365,11 @@
 #lifecycle-panel  { bottom:78px; }
 #build-panel      { bottom:78px; }
 #hint             { bottom:60px; }
+
+/* The camera row is centred at the top; Life Events starts under the corner badge. */
+#memory-log { top:52px !important; }
+
+/* Portraits sit straight on the scene: give the initials something dark behind. */
+.sim-portrait { background-image:linear-gradient(rgba(16,26,46,.74),rgba(16,26,46,.86)) !important; }
+#lifecycle-toast { bottom:136px; }
+.lc-toast { background:rgba(20,30,50,.94) !important; }

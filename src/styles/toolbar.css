@@ -86,3 +86,7 @@
   border-color:#5fe3c8;
   box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 0 10px rgba(47,214,181,.5);
 }
+
+/* The clock ticks and the money moves: neither may shift the buttons beside it. */
+.tb-info { min-width:92px; font-variant-numeric:tabular-nums; white-space:nowrap; }
+#speed-label { min-width:74px; font-variant-numeric:tabular-nums; color:#a9bad6; }

@@ -1,4 +1,5 @@
 import { bus } from '../core/EventBus.js';
+import { actionText } from './text.js';
 
 /**
  * ActionQueueHUD — The Sims-style action queue for the selected Sim: a row of
@@ -13,7 +14,7 @@ const ICONS = [
   [/treadmill/i, '🏃'], [/tinker|workbench/i, '🔧'], [/study|desk|book/i, '📖'],
   [/chiama|phone/i, '📱'], [/eat|dine/i, '🍽️'], [/relax|couch/i, '🛋️'],
   [/argue|insult|confront/i, '💢'], [/hug|flirt|comfort/i, '❤️'],
-  [/chat|social|joke|compliment|gossip|greet/i, '💬'],
+  [/chat|social\b|social\(|joke|compliment|gossip|greet/i, '💬'],
   [/idle/i, '🧍'], [/use/i, '✋'],
 ];
 const iconFor = label => (ICONS.find(([re]) => re.test(label)) ?? [null, '⭐'])[1];
@@ -37,7 +38,7 @@ export class ActionQueueHUD {
     const items = [q._current, ...(q._queue ?? [])].filter(Boolean).slice(0, 6);
     this._el.innerHTML = items.map((a, i) => {
       const label = String(a.label ?? '');
-      return `<div class="aq-chip${i === 0 ? ' aq-now' : ''}" title="${label.replace(/"/g, '&quot;')}">${iconFor(label)}</div>`;
+      return `<div class="aq-chip${i === 0 ? ' aq-now' : ''}" title="${actionText(label).replace(/"/g, '&quot;')}">${iconFor(label)}</div>`;
     }).join('');
   }
 

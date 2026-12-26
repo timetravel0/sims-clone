@@ -2,6 +2,7 @@ import * as THREE              from 'three';
 import { World }               from '../world/World.js';
 import { Sim }                 from '../entities/Sim.js';
 import { UIManager }           from '../ui/UIManager.js';
+import { CameraControls }      from '../world/CameraControls.js';
 import { IsometricCamera }     from '../world/IsometricCamera.js';
 import { BuildMode }           from '../world/BuildMode.js';
 import { BuildModeWalls }      from '../world/BuildModeWalls.js';
@@ -14,6 +15,8 @@ import { Exterior }            from '../world/Exterior.js';
 import { InteriorLighting }   from '../world/InteriorLighting.js';
 import { HouseShell }          from '../world/HouseShell.js';
 import { LightField }          from '../world/LightField.js';
+import { SettingsPanel }       from '../ui/SettingsPanel.js';
+import { money }               from '../ui/text.js';
 import { chooseQuality, createFrameGovernor, pixelRatioFor } from '../world/Quality.js';
 import { configureMaterials, buildEnvironment, VIEW } from '../world/materials.js';
 import { configureTextures, setBlobStrength } from '../world/procTextures.js';
@@ -154,6 +157,7 @@ export class Game {
   }
 
   _showCreator() {
+    this._startBackdropSafely();
     const creator = new SimCreator();
     creator.show();
     this._listen('simcreator:done', ({ householdName, simDefs, relationships, budget }) => {
@@ -223,6 +227,7 @@ export class Game {
   _showStartMenu(saves, sl) {
     const el = document.getElementById('start-menu');
     if (!el) { this._showCreator(); return; }   // fallback if HTML anchor missing
+    this._startBackdropSafely();
     const rows = saves.map(s => {
       const name = s.slot === 0 ? '🔄 Auto-Save' : `Slot ${s.slot}`;
       const when = s.timestamp ? new Date(s.timestamp).toLocaleString() : '';
@@ -264,9 +269,13 @@ export class Game {
     this._saveLoad?.startAutoSave?.(5);
   }
 
-  _init(simDefs = SIM_DEFS) {
-    if (this._initialized) return;
-    this._initialized = true;
+  /**
+   * Everything that is there before anybody moves in: renderer, light, garden,
+   * street and the furnished house. Built once — the household creator shows it
+   * as its backdrop, and the game then starts on the very same stage.
+   */
+  _buildStage() {
+    if (this._scene) return;
     initRng();
     // ── Renderer ──────────────────────────────────────────────────────────
     // Everything the picture costs is decided first, from a measurement.
@@ -286,7 +295,7 @@ export class Game {
     const ratio = pixelRatioFor(this.quality, window.devicePixelRatio);
     this._renderer.setPixelRatio(ratio);
     this._frameGovernor = createFrameGovernor({
-      ratio, onChange: r => this._renderer.setPixelRatio(r),
+      ratio, floor: this.quality.minPixelRatio ?? 1, onChange: r => this._renderer.setPixelRatio(r),
     });
     configureTextures({
       anisotropy: Math.min(this.quality.anisotropy, this._renderer.capabilities.getMaxAnisotropy()),
@@ -325,6 +334,70 @@ export class Game {
     this.dayNight = new DayNightCycle(this._scene);
     this.dayNight.setQuality(this.quality);
 
+    // ── Walls and rooms ───────────────────────────────────────────────────
+    this.wallManager     = new WallManager(this._scene, this.world.tilemap);
+    this.world.wallManager = this.wallManager;   // reachable by Sim/Action pathfinding
+    this.wallManager.restore(DEFAULT_HOUSE_WALLS);
+    this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
+    this.roomDetector.analyse();
+    // The building itself: reads tilemap, walls and rooms, draws all of them.
+    this._shell = new HouseShell(this._scene, this.world);
+    this.wallManager.hideSlabs();
+    for (const type of ['rooms:updated', 'wall:placed', 'wall:removed', 'door:placed', 'door:removed']) {
+      this._listen(type, () => this._shell.invalidate());
+    }
+    this._controls = new CameraControls(this._renderer.domElement, this._camera);
+    this._onResize = () => {
+      this._renderer.setSize(window.innerWidth, window.innerHeight);
+      this._camera.onResize(window.innerWidth / window.innerHeight);
+    };
+    window.addEventListener('resize', this._onResize);
+  }
+
+  /**
+   * The street and the house behind the first screens. Runs at a calm rate — it is
+   * wallpaper — and on the low tier only until the picture is complete.
+   */
+  _startBackdropSafely() {
+    if (this._backdrop) return;
+    // A device that cannot draw the wallpaper must still reach the creator.
+    try { this._startBackdrop(); } catch (err) { console.warn('[Game] backdrop unavailable', err); }
+  }
+
+  _startBackdrop() {
+    this._buildStage();
+    document.body.classList.add('no-game');
+    const every = 1000 / 24;
+    let last = 0, frames = 0;
+    const tick = (now) => {
+      this._backdrop = requestAnimationFrame(tick);
+      if (now - last < every || document.hidden) return;
+      last = now;
+      if (this.quality.tier === 'low' && frames > 3) return;
+      frames++;
+      this._camera.rotateBy(this.quality.tier === 'low' ? 0 : 0.0007);
+      this._render();
+    };
+    this._backdropResize = () => { frames = 0; };
+    window.addEventListener('resize', this._backdropResize);
+    this._backdrop = requestAnimationFrame(tick);
+  }
+
+  _stopBackdrop() {
+    if (!this._backdrop) return;
+    cancelAnimationFrame(this._backdrop);
+    window.removeEventListener('resize', this._backdropResize);
+    this._backdrop = null;
+    this._camera.resetView();
+  }
+
+  _init(simDefs = SIM_DEFS) {
+    if (this._initialized) return;
+    this._initialized = true;
+    this._buildStage();
+    this._stopBackdrop();
+    document.body.classList.remove('no-game');
+
     // ── Sims ──────────────────────────────────────────────────────────────
     for (const def of simDefs) {
       const sim = new Sim(this._scene, this.world, bus, def.name, def.color, def.traits || {}, def.id ?? null, def.gender ?? null, def.appearance ?? {});
@@ -349,20 +422,9 @@ export class Game {
     this._saveLoad       = this._makeSaveLoad();
     this._saveSlotPanel  = new SaveSlotPanel(this._saveLoad, this.clock);
     this.godMode         = new GodMode(this);
-    this.buildMode       = new BuildMode(this.world, this._scene, this._renderer, this._camera);
     // ── Build: budget, walls, rooms ───────────────────────────────────────
     this.budgetSystem    = budgetSystem;
-    this.wallManager     = new WallManager(this._scene, this.world.tilemap);
-    this.world.wallManager = this.wallManager;   // reachable by Sim/Action pathfinding
-    this.wallManager.restore(DEFAULT_HOUSE_WALLS);
-    this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
-    this.roomDetector.analyse();
-    // The building itself: reads tilemap, walls and rooms, draws all of them.
-    this._shell = new HouseShell(this._scene, this.world);
-    this.wallManager.hideSlabs();
-    for (const type of ['rooms:updated', 'wall:placed', 'wall:removed', 'door:placed', 'door:removed']) {
-      this._listen(type, () => this._shell.invalidate());
-    }
+    this.buildMode       = new BuildMode(this.world, this._scene, this._renderer, this._camera);
     this._buildWalls     = new BuildModeWalls(this.buildMode, this.wallManager, this._scene, this._renderer, this._camera, this.world);
     this._contextMenu    = new ContextMenu(this, this._renderer);
     this.ageSystem       = new AgeSystem(this.sims);
@@ -411,6 +473,7 @@ export class Game {
     this.sessionLog          = new SessionLogger(this);
     this._lifecycleNotifier = new LifecycleNotifier('lifecycle-toast');
     this._skillPanel    = new SkillPanel(this);
+    this._settings      = new SettingsPanel(this);
     // BuildPanel is created by UIManager — don't duplicate it here.
     this._roomOverlay   = new RoomOverlay(this.roomDetector);
     this._experimentDashboard = null;
@@ -431,58 +494,17 @@ export class Game {
     });
     this._loop.start();
 
-    // ── Resize ────────────────────────────────────────────────────────────
-    window.addEventListener('resize', () => {
-      this._renderer.setSize(window.innerWidth, window.innerHeight);
-      this._camera.onResize(window.innerWidth / window.innerHeight);
-    });
-
-    // ── Camera zoom + orbit ───────────────────────────────────────────────
-    const cameraCanvas = this._renderer.domElement;
-    cameraCanvas.addEventListener('wheel', e => {
-      e.preventDefault();
-      this._camera.onWheel(e.deltaY);
-    }, { passive: false });
-
-    // Middle-drag is conflict-free with gameplay. Alt/Option + left-drag is
-    // the trackpad-friendly equivalent; capture-phase click suppression keeps
-    // the completed orbit from also moving a Sim or placing build objects.
-    const orbit = { active: false, lastX: 0, distance: 0, suppressClick: false };
-    cameraCanvas.addEventListener('pointerdown', e => {
-      if (e.button !== 1 && !(e.button === 0 && e.altKey)) return;
-      e.preventDefault();
-      orbit.active = true;
-      orbit.lastX = e.clientX;
-      orbit.distance = 0;
-      cameraCanvas.setPointerCapture?.(e.pointerId);
-      cameraCanvas.classList.add('camera-rotating');
-    });
-    cameraCanvas.addEventListener('pointermove', e => {
-      if (!orbit.active) return;
-      const dx = e.clientX - orbit.lastX;
-      orbit.lastX = e.clientX;
-      orbit.distance += Math.abs(dx);
-      this._camera.rotateBy(dx * 0.012);
-    });
-    const endOrbit = e => {
-      if (!orbit.active) return;
-      orbit.active = false;
-      orbit.suppressClick = orbit.distance > 3;
-      cameraCanvas.releasePointerCapture?.(e.pointerId);
-      cameraCanvas.classList.remove('camera-rotating');
-    };
-    cameraCanvas.addEventListener('pointerup', endOrbit);
-    cameraCanvas.addEventListener('pointercancel', endOrbit);
-    cameraCanvas.addEventListener('auxclick', e => { if (e.button === 1) e.preventDefault(); });
-    cameraCanvas.addEventListener('click', e => {
-      if (!orbit.suppressClick) return;
-      orbit.suppressClick = false;
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    }, true);
-
+    // ── Camera controls (dragging, wheel and touch live in CameraControls) ──
     document.getElementById('btn-camera-left')?.addEventListener('click', () => this._camera.rotateLeft());
     document.getElementById('btn-camera-right')?.addEventListener('click', () => this._camera.rotateRight());
+    document.getElementById('btn-zoom-in')?.addEventListener('click', () => this._camera.zoomIn());
+    document.getElementById('btn-zoom-out')?.addEventListener('click', () => this._camera.zoomOut());
+    const wallsButton = document.getElementById('btn-walls');
+    wallsButton?.addEventListener('click', () => {
+      this._shell.wallsUp = !this._shell.wallsUp;
+      wallsButton.textContent = this._shell.wallsUp ? 'Walls: up' : 'Walls: cut';
+      wallsButton.classList.toggle('active', this._shell.wallsUp);
+    });
 
     window.addEventListener('keydown', e => {
       if (e.target.tagName === 'INPUT' || e.target.tagName === 'SELECT' || e.target.tagName === 'TEXTAREA') return;
@@ -526,6 +548,7 @@ export class Game {
       this._lightField.rebuild();
       const { width, height } = this.world.tilemap;
       dayNight.setLot(width, height);
+      this._camera.setLot(width, height);
       this._layoutChanged = true;
     }
     this._exterior.update(realDt, this._shell.windows);
@@ -778,9 +801,13 @@ export class Game {
     // 1× = real-time; higher presets accelerate. Labels reflect the multiplier.
     const speeds = cfg.time?.speeds ?? [1, 60, 300];
     const speedIds = ['btn-1x', 'btn-3x', 'btn-5x'];
-    const applyActive = (mult) => speedIds.forEach((id, i) => {
-      q(id)?.classList.toggle('active', (speeds[i] ?? speeds[speeds.length - 1]) === mult);
-    });
+    // Buttons and label come from the same number, at boot as after a click.
+    const applyActive = (mult) => {
+      speedIds.forEach((id, i) => {
+        q(id)?.classList.toggle('active', (speeds[i] ?? speeds[speeds.length - 1]) === mult);
+      });
+      if (q('speed-label')) q('speed-label').textContent = `Speed: ${mult}×`;
+    };
     speedIds.forEach((id, i) => {
       const mult = speeds[i] ?? speeds[speeds.length - 1];
       const btn = q(id);
@@ -789,7 +816,6 @@ export class Game {
       btn.addEventListener('click', () => {
         this.setSpeed(mult);
         applyActive(mult);
-        const sl = q('speed-label'); if (sl) sl.textContent = `Speed: ${mult}×`;
       });
     });
     applyActive(this.clock.speed); // reflect the default preset
@@ -855,7 +881,7 @@ export class Game {
     const fundsEl = q('bt-funds');
     const hudFundsEl = q('hud-funds');   // always-visible § readout in the HUD bar
     const renderFunds = v => {
-      const text = '§' + Math.round(v).toLocaleString();
+      const text = money(v);
       if (fundsEl) fundsEl.textContent = text;
       if (hudFundsEl) hudFundsEl.textContent = text;
     };
@@ -942,9 +968,10 @@ export class Game {
   /** Open the rich dashboard in a separate window; fall back to inline panel. */
   async _openLab() {
     if (this._labWin && !this._labWin.closed) { this._labWin.focus(); return; }
-    const win = window.open('dashboard.html', 'sims-lab', 'width=1180,height=820');
+    // The lab page is a development tool and is not part of the published build.
+    const win = import.meta.env?.PROD ? null : window.open('dashboard.html', 'sims-lab', 'width=1180,height=820');
     if (win) { this._labWin = win; return; }
-    // Popup blocked → use the inline panel instead
+    // Popup blocked, or published build → use the inline panel instead
     if (!this._experimentDashboard) {
       const { ExperimentDashboard } = await import('../ui/ExperimentDashboard.js');
       this._experimentDashboard = new ExperimentDashboard(this);

@@ -36,22 +36,24 @@ export async function bootNewGame(page, { householdName = 'E2E Household', sims 
     await nextBtn.click();
   }
 
-  await page.locator('#sc-start').click();
-
-  // Game._init() sets _initialized synchronously as its first action.
-  await page.waitForFunction(() => window._game?._initialized === true, null, { timeout: 15000 });
-  await page.locator('#canvas-container canvas').waitFor({ state: 'attached', timeout: 10000 });
-
   // Pin the sim-time calibration for the test run. cfg is a LIVE singleton
   // (the God/Admin page retunes it the same way), and config/gameConfig.json
   // is user-tunable — e.g. a short dayDurationSec makes game-days pass in
   // seconds, needs decay ~7x faster, and sims churn on/off the lot so hard
   // that portraits/panels rebuild mid-click. Tests assert behavior, not the
   // user's current tuning, so they always run against the standard day.
+  // Before the start click: at the shipped tuning a founder can leave for work
+  // in the moments between the start and a pin applied afterwards.
   await page.evaluate(async () => {
     const { default: cfg } = await import('/src/config/gameConfig.js');
     cfg.time = { ...(cfg.time ?? {}), dayDurationSec: 86400 };
   });
+
+  await page.locator('#sc-start').click();
+
+  // Game._init() sets _initialized synchronously as its first action.
+  await page.waitForFunction(() => window._game?._initialized === true, null, { timeout: 15000 });
+  await page.locator('#canvas-container canvas').waitFor({ state: 'attached', timeout: 10000 });
 }
 
 /** Sets simulation speed to the fastest configured preset (last of the btn-1x/3x/5x triplet). */
@@ -131,6 +133,11 @@ export async function sweepVisibleText(page, { label = '' } = {}) {
       const where = `${lbl}<${el.tagName.toLowerCase()}${el.id ? '#' + el.id : ''}${el.className && typeof el.className === 'string' ? '.' + el.className.split(' ')[0] : ''}>`;
       if (/\bundefined\b/i.test(text)) bad.push(`${where} shows "undefined": ${text.trim().slice(0, 120)}`);
       if (/\bNaN\b/.test(text)) bad.push(`${where} shows "NaN": ${text.trim().slice(0, 120)}`);
+      // Values that leaked out of the simulation instead of being formatted.
+      if (/\d\.\d{3,}/.test(text)) bad.push(`${where} shows an unrounded number: ${text.trim().slice(0, 120)}`);
+      if (/\b[A-Za-z]+\(-?\d+,\s*-?\d+\)|\b(UseObject|WaitForResource|HouseholdTask|Social)\(|->/.test(text)) bad.push(`${where} shows a raw action: ${text.trim().slice(0, 120)}`);
+      if (/\$\s?\d/.test(text)) bad.push(`${where} shows dollars instead of §: ${text.trim().slice(0, 120)}`);
+      if (/\b\d{1,2}\.\d+:\d{2}\b/.test(text)) bad.push(`${where} shows a fractional hour: ${text.trim().slice(0, 120)}`);
       if (rawId.test(text)) bad.push(`${where} shows raw id: ${text.trim().slice(0, 120)}`);
     }
     return bad;

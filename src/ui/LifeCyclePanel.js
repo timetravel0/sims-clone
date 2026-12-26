@@ -110,7 +110,7 @@ export class LifeCyclePanel {
     // ── Location ("where & why") ──
     const loc = describeLocation(sim, { roomDetector: this._game.roomDetector, world: this._game.world });
     const whereLabel = loc.mode === 'on_lot'
-      ? `${loc.roomType}${loc.gx != null ? ` (${loc.gx},${loc.gz})` : ''}`
+      ? loc.roomType
       : loc.mode;
     html += `<div style="background:rgba(255,255,255,0.05);border-radius:7px;padding:8px 10px;margin-bottom:10px">`;
     html += `<div style="color:#80cbc4;font-weight:700">📍 ${whereLabel}</div>`;

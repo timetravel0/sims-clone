@@ -10,6 +10,7 @@
  *   _game.sessionLog.clear()        → wipe stored log
  */
 
+import { isLocalPage } from '../utils/localPage.js';
 import { bus } from '../core/EventBus.js';
 
 const STORAGE_KEY  = 'sims-session-log';
@@ -98,6 +99,7 @@ export class SessionLogger {
    * no-op (silent) when running plain `npm run dev` without the launcher.
    */
   _flushToDisk() {
+    if (!isLocalPage()) return;
     try {
       const body = JSON.stringify({ session: this._session, startedAt: this._startedAt, events: this._events });
       fetch(LOG_ENDPOINT, { method: 'POST', headers: { 'content-type': 'application/json' }, body }).catch(() => {});

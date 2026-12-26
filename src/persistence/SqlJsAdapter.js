@@ -1,6 +1,7 @@
 import initSqlJs from 'sql.js';
 import wasmUrl from 'sql.js/dist/sql-wasm.wasm?url';
 import { PersistenceAdapter } from './PersistenceAdapter.js';
+import { isLocalPage } from '../utils/localPage.js';
 
 /**
  * SqlJsAdapter — real SQLite in the browser (sql.js / WASM), persisted to OPFS.
@@ -379,6 +380,9 @@ export class SqlJsAdapter extends PersistenceAdapter {
   }
 
   async _tryConnectLocalServer(SQL) {
+    // The companion only exists next to `npm run app`. A page served from anywhere
+    // else must not knock on ports of the visitor's own computer.
+    if (!isLocalPage()) return false;
     const url = 'http://127.0.0.1:1421';
     try {
       const health = await fetch(`${url}/health`, { cache: 'no-store' });

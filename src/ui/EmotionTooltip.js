@@ -1,5 +1,6 @@
 import { EMOTION_DEF } from '../entities/SimEmotions.js';
 import { bus }         from '../core/EventBus.js';
+import { tidy }        from './text.js';
 
 /**
  * EmotionTooltip — rich hover tooltip shown when the player hovers
@@ -116,7 +117,7 @@ export class EmotionTooltip {
         memRows += `
           <div class="et-mem">
             <span class="et-mem-val" style="color:${valColor}">${m.valence >= 0 ? '+' : ''}${m.valence.toFixed(2)}</span>
-            <span class="et-mem-desc">${m.description}</span>
+            <span class="et-mem-desc">${tidy(m.description)}</span>
             <span class="et-mem-sal">(sal ${salPct}%)</span>
           </div>`;
       }

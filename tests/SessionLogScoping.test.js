@@ -23,7 +23,7 @@ beforeEach(() => {
 });
 
 describe('session log is scoped to the current game', () => {
-  it('fresh launch starts empty; reload resumes; next launch wipes', () => {
+  it('fresh launch starts empty; reload resumes; next launch wipes', async () => {
     const l1 = new SessionLogger(game);          // fresh launch
     l1._push('story:entry', { text: 'hello' });  // 1 extra event
     expect(l1._events.length).toBe(2);           // session:start + story:entry
@@ -32,6 +32,7 @@ describe('session log is scoped to the current game', () => {
     expect(l2._session).toBe(l1._session);       // same session id → same on-disk file
     expect(l2._events.some(e => e.p?.text === 'hello')).toBe(true); // resumed
 
+    await new Promise(r => setTimeout(r, 2));     // session ids are timestamps
     globalThis.sessionStorage = memStore();       // browser closed → new `npm run app`
     const l3 = new SessionLogger(game);          // fresh launch again
     expect(l3._session).not.toBe(l1._session);   // brand-new session
