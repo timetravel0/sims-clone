@@ -29,11 +29,14 @@ const QUICK = process.argv.includes('--quick');
 const only = arg('only', '');
 const WIDTH = Number(arg('width', 1440)), HEIGHT = Number(arg('height', 900));
 
-const TIMES = { morning: 0.35, noon: 0.5, sunset: 0.74, night: 0.95 };
+const TIMES = { early: 0.305, dusk: 0.775, morning: 0.35, noon: 0.5, sunset: 0.74, night: 0.95 };
 const CAMERAS = {
   default: { x: 8, z: 8, zoom: 12, angle: -Math.PI / 4 },
   living:  { x: 11, z: 4.5, zoom: 4.6, angle: -Math.PI / 4 },
   kitchen: { x: 3, z: 3.5, zoom: 4.2, angle: Math.PI / 4 },
+  shaft:   { x: 10.5, z: 3, zoom: 4.2, angle: (3 * Math.PI) / 4, times: ['early'] },
+  dusk:    { x: 4, z: 9, zoom: 5, angle: -Math.PI / 4, times: ['dusk'] },
+  mirror:  { x: 9, z: 13.6, zoom: 1.7, angle: -Math.PI / 4, times: ['noon', 'night'] },
   back:    { x: 8, z: 8, zoom: 10, angle: (3 * Math.PI) / 4 },
 };
 // Enough to cover every room; the first four are the default household.
@@ -74,6 +77,7 @@ for (const [cam, c] of Object.entries(CAMERAS)) {
   if (only && !only.split(',').includes(cam)) continue;
   if (QUICK && cam === 'back') continue;
   for (const [time, t] of Object.entries(TIMES)) {
+    if (c.times ? !c.times.includes(time) : time === 'early' || time === 'dusk') continue;
     if (QUICK && (time === 'morning' || time === 'sunset')) continue;
     const m = await page.evaluate(({ c, t }) => {
       const g = window._game, r = g._renderer, ic = g._camera;

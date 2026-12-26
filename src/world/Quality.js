@@ -20,17 +20,17 @@ export const TIERS = {
     // and draws a quarter more pixels each way instead (never below 1.25).
     label: 'Low', antialias: false, pixelRatio: 1.25, minPixelRatio: 1.25, shadowSize: 1024, shadowFilter: 'bilinear', lights: 0,
     detailMaps: false, environment: false, physicalGlass: false, ao: 'field',
-    grass: 0, simShadowEvery: 4, leafDetail: 1, anisotropy: 1, mattAsLambert: true,
+    grass: 0, picketGap: 0.3, roofTiles: false, bloom: false, mirrorSize: 128, mirrorEvery: 6, shaftSheets: 3, dust: 0, simShadowEvery: 4, leafDetail: 1, anisotropy: 1, mattAsLambert: true,
   },
   medium: {
     label: 'Medium', antialias: true, pixelRatio: 1.75, shadowSize: 1536, shadowFilter: 'soft', lights: 1,
     detailMaps: true, environment: true, physicalGlass: false, ao: 'field',
-    grass: 420, simShadowEvery: 2, leafDetail: 1, anisotropy: 2, mattAsLambert: false,
+    grass: 420, picketGap: 0.19, roofTiles: true, bloom: true, mirrorSize: 256, mirrorEvery: 2, shaftSheets: 5, dust: 60, simShadowEvery: 2, leafDetail: 1, anisotropy: 2, mattAsLambert: false,
   },
   high: {
     label: 'High', antialias: true, pixelRatio: 2, shadowSize: 2048, shadowFilter: 'soft', lights: 3,
     detailMaps: true, environment: true, physicalGlass: true, ao: 'field',
-    grass: 1100, simShadowEvery: 1, leafDetail: 2, anisotropy: 4, mattAsLambert: false,
+    grass: 1100, picketGap: 0.19, roofTiles: true, bloom: true, mirrorSize: 512, mirrorEvery: 1, shaftSheets: 7, dust: 110, simShadowEvery: 1, leafDetail: 2, anisotropy: 4, mattAsLambert: false,
   },
 };
 

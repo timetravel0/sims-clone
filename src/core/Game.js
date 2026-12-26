@@ -14,6 +14,7 @@ import { DayNightCycle }       from '../world/DayNightCycle.js';
 import { Exterior }            from '../world/Exterior.js';
 import { InteriorLighting }   from '../world/InteriorLighting.js';
 import { HouseShell }          from '../world/HouseShell.js';
+import { Glow }                from '../world/Glow.js';
 import { LightField }          from '../world/LightField.js';
 import { SettingsPanel }       from '../ui/SettingsPanel.js';
 import { money }               from '../ui/text.js';
@@ -325,6 +326,7 @@ export class Game {
       poolSize: cfg.render?.interiorLightPool ?? this.quality.lights,
     });
     this._lightField = new LightField(this.world);
+    this._glow = new Glow(this._scene, this.quality);
     this._extClock = new THREE.Clock();
 
     // ── Camera ────────────────────────────────────────────────────────────
@@ -341,7 +343,7 @@ export class Game {
     this.roomDetector    = new RoomDetector(this.world.tilemap, this.wallManager, DEFAULT_HOUSE_ROOMS);
     this.roomDetector.analyse();
     // The building itself: reads tilemap, walls and rooms, draws all of them.
-    this._shell = new HouseShell(this._scene, this.world);
+    this._shell = new HouseShell(this._scene, this.world, this.quality);
     this.wallManager.hideSlabs();
     for (const type of ['rooms:updated', 'wall:placed', 'wall:removed', 'door:placed', 'door:removed']) {
       this._listen(type, () => this._shell.invalidate());
@@ -550,11 +552,19 @@ export class Game {
       dayNight.setLot(width, height);
       this._camera.setLot(width, height);
       this._layoutChanged = true;
+      this._glowKey = null;
     }
     this._exterior.update(realDt, this._shell.windows);
     this._exterior.setNight(night);
     this._interiorLighting.update(night, realDt, this.sims);
     this._applySun(night);
+    const pixelsPerTile = this._renderer.domElement.height / (2 * this._camera._zoom);
+    this._shell.updateShafts(realDt, dayNight.keyDir.y, dayNight.sunlight, dayNight._sun.color, pixelsPerTile);
+    const glowKey = `${layout}|${this._exterior.lotKey}`;
+    if (this._glowKey !== glowKey) {
+      this._glowKey = glowKey;
+      this._glow.collect([this._exterior._group, ...this.world.furniture.map(f => f.mesh)]);
+    }
 
     // Shadows are redrawn for a reason, never on a fixed count: the sun moved, a
     // wall or an object changed, or a Sim is walking (throttled by the tier).
@@ -565,7 +575,15 @@ export class Game {
       this._renderer.shadowMap.needsUpdate = true;
       this._layoutChanged = this._sunMoved = false;
     }
-    this._renderer.render(this._scene, this._camera.camera);
+    const camera = this._camera.camera;
+    const viewKey = `${this._camera.angle.toFixed(3)}|${dayNight.time.toFixed(3)}`;
+    const mirror = this._shell.mirror;
+    mirror?.update(this._renderer, this._scene, camera, this._shell.isUp(mirror._spot?.side ?? 6),
+      shellMoved || this._viewKey !== viewKey || this.sims.some(s => s.mesh.visible));
+    this._viewKey = viewKey;
+    this._glow.before(camera, night);
+    this._renderer.render(this._scene, camera);
+    this._glow.after(this._renderer, camera, night);
   }
 
   /** What follows the sun indoors: window patches and the lean of contact shadows. */

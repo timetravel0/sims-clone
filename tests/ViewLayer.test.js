@@ -7,6 +7,9 @@ import { SURFACES, VIEW } from '../src/world/materials.js';
 import { DayNightCycle, keyDirection } from '../src/world/DayNightCycle.js';
 import { tierForFrameMs, pixelRatioFor, createFrameGovernor, TIERS } from '../src/world/Quality.js';
 import { FurnitureMeshFactory } from '../src/entities/FurnitureMeshFactory.js';
+import { bloomAmount, EMITTERS, Glow } from '../src/world/Glow.js';
+import { Mirror } from '../src/world/Mirror.js';
+import { shaftStrength } from '../src/world/LightShafts.js';
 import { World } from '../src/world/World.js';
 import { WallManager } from '../src/world/WallManager.js';
 import { RoomDetector } from '../src/world/RoomDetector.js';
@@ -230,5 +233,53 @@ describe('quality tiers', () => {
     for (let i = 0; i < 100; i++) gov.sample(90);
     for (let i = 0; i < 100; i++) gov.sample(8);
     expect(seen).toEqual([1.5, 1.25, 1]);
+  });
+});
+
+describe('emitters, light shafts and the mirror', () => {
+  it('blooms nothing by day and everything in the inventory at night', () => {
+    for (const kind of Object.keys(EMITTERS)) {
+      expect(bloomAmount(kind, 0)).toBe(0);
+      expect(bloomAmount(kind, 1)).toBeGreaterThan(0);
+    }
+  });
+
+  it('places every emitter where its mesh stands, after three.js updates the scene', () => {
+    const glow = new Glow(new THREE.Scene(), { bloom: true });
+    const lamp = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshBasicMaterial());
+    lamp.userData.glow = 'lamp';
+    const room = new THREE.Group().add(lamp, new THREE.Mesh());
+    room.position.set(5, 1, 7);
+    room.updateMatrixWorld(true);
+    glow.collect([room]);
+    expect(glow.inventory()).toEqual({ lamp: 1 });
+    const renderer = {
+      info: {}, getDrawingBufferSize: v => v.set(400, 200), setRenderTarget() {}, setClearColor() {}, clear() {},
+      render: scene => scene.updateMatrixWorld(),
+    };
+    glow.after(renderer, new THREE.Camera(), 1);
+    expect(new THREE.Vector3().setFromMatrixPosition(glow._sources[0].proxy.matrixWorld).toArray()).toEqual([5, 1, 7]);
+  });
+
+  it('has shafts at a low sun and none at noon or at night', () => {
+    const low = keyDirection(0.305).y;
+    expect(shaftStrength(low, 1)).toBeGreaterThan(0.5);
+    expect(shaftStrength(keyDirection(0.5).y, 1)).toBe(0);
+    expect(shaftStrength(low, 0)).toBe(0);
+  });
+
+  it('draws the mirror only while its wall stands, cropped to the glass', () => {
+    const mirror = new Mirror(TIERS.high);
+    mirror.place({ x: 9, y: 1.5, z: 14.5, yaw: Math.PI, w: 1, h: 1, side: CUT.south });
+    const camera = new THREE.OrthographicCamera(-8, 8, 8, -8, 0.1, 100);
+    camera.position.set(9, 10, 0); camera.lookAt(9, 0, 14); camera.updateMatrixWorld();
+    const calls = [];
+    const renderer = { shadowMap: {}, setRenderTarget() {}, render: (_s, c) => calls.push(c) };
+    expect(mirror.update(renderer, new THREE.Scene(), camera, false, true)).toBe(false);
+    expect(mirror.update(renderer, new THREE.Scene(), camera, true, true)).toBe(true);
+    // A Sim's height in front of the glass lands inside the picture the mirror draws.
+    const seen = new THREE.Vector3(9, 1.5, 14.4).project(calls[0]);
+    expect(Math.abs(seen.x)).toBeLessThan(1);
+    expect(Math.abs(seen.y)).toBeLessThan(1);
   });
 });

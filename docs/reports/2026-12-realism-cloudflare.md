@@ -14,11 +14,28 @@
 | **M4** | Scatole a spigolo vivo, casa spoglia | Mobili smussati, cuscini, alberi, auto, staccionata; divano a due moduli, secondo letto, piani cucina, lavabo, librerie; Sim con viso e vestiti; creatore sopra la scena viva |
 | **M5** | Inquadratura lontana, nessun tocco | Trascina, pizzica, ruota, tieni premuto; pannelli a scheda su telefono; testi interni tradotti |
 | **M6** | Nessun livello | Low/Medium/High scelti con un test di velocità all'avvio; scelta manuale e diagnostica in Settings |
-| **M7** | Nessuna configurazione | Worker di soli file, header di sicurezza, `version.json`, guida nel README |
+| **M7** | Nessuna configurazione | Worker di soli file su `workers.dev`, privato dietro Access, header di sicurezza, `version.json`, guida nel README |
 
 Non sono stati toccati stato della simulazione, IA, percorsi, prenotazioni, formato dei
 salvataggi, bilanciamento, pose, rig e bersaglio di selezione. Unica eccezione voluta dal
 prompt: l'arredo della casa iniziale.
+
+## Le sei leve
+
+| Leva | Che cosa c'è | Livelli | Costo (software, 1440×900) |
+|---|---|---|---|
+| 1. Densità | Staccionata a listelli, fiori, tegole in rilievo, bidoni, idrante, panchina, vasi, tavolino, vaschetta per uccelli. Listelli e fiori sono istanze con altezza, inclinazione e tinta diverse: tre draw call in tutto. Il resto è fuso nelle mesh esistenti | Tutti; tegole in rilievo e listelli fitti da Medium | Draw call 303 → 311, +19.000 triangoli su Low |
+| 2. Riflesso | **Lo specchio del bagno riflette davvero la stanza**, Sim compresi: seconda camera ritagliata sul vetro | Low 128 px ogni 6 fotogrammi, Medium 256 ogni 2, High 512 sempre | Low 4–11 ms a ridisegno, cioè 1–2 ms di media; High circa 50 ms |
+| 3. Bloom | Solo le sorgenti in inventario, mai la luce del giorno | Medium/High: sfocatura vera a un quarto di risoluzione. Low: un alone per sorgente, una draw call | Notte: Low 4 ms, High 42 ms. Mezzogiorno: zero |
+| 4. Fasci di luce | Strati fra la finestra e la sua macchia di sole, tagliati da mobili e Sim; polvere da Medium. Nessuno a mezzogiorno | 3, 5 o 7 strati | Sotto il rumore della misura |
+| 5–6. Materiali e luce | M1 e M3; ACES resta escluso | Tutti | Nel totale |
+
+**Inventario delle sorgenti** (soglia del bloom: 1,0; intensità a notte piena): lampade 2,4 · lampioni 3,2 ·
+fari 2,2 · schermi 1,7 · fuoco 2,8. Di giorno il fattore è zero. Nella casa iniziale: 20 mesh di lampade, 4 di
+lampioni, 12 fari, 3 schermi; nessun camino.
+
+Scelte dichiarate: di superfici eroe ce n'è una fatta sul serio. I vetri di notte e i pavimenti lucidi non hanno
+un riflesso planare. Il bloom non è coperto da ciò che sta davanti alla lampada.
 
 ## Prestazioni
 
@@ -27,15 +44,20 @@ serve a confrontare prima e dopo, non dice nulla sull'iPhone.**
 
 | Vista | Prima | Adesso (livello automatico: Low) | |
 |---|---|---|---|
-| Predefinita, mezzogiorno | 165,6 ms | 154,4 ms | −7 % |
-| Predefinita, notte | 174,7 ms | 162,8 ms | −7 % |
-| Salotto, mezzogiorno | 194,2 ms | 163,1 ms | −16 % |
-| Salotto, notte | 191,7 ms | 169,5 ms | −12 % |
-| Draw call | 529 | 303–313 | −41 % |
-| Triangoli | 28.940 | 119.938 | ×4,1 |
+| Predefinita, mattina | 168,0 ms | 174,5 ms | +4 % |
+| Predefinita, mezzogiorno | 167,3 ms | 160,5 ms | −4 % |
+| Predefinita, tramonto | 165,5 ms | 181,7 ms | +10 % |
+| Predefinita, notte | 160,6 ms | 178,2 ms | +11 % |
+| Salotto, mezzogiorno | 190,3 ms | 169,6 ms | −11 % |
+| Salotto, notte | 187,9 ms | 173,4 ms | −8 % |
+| Fasci del mattino | 192,4 ms | 179,1 ms | −7 % |
+| Interno al crepuscolo | 181,8 ms | 180,2 ms | −1 % |
+| Draw call, vista predefinita | 529 | 311–322 | −40 % |
+| Triangoli, vista predefinita | 28.940 | 139.188 | ×4,8 |
 
 Low rinuncia al multisampling e disegna 1,25× i pixel, e usa Lambert per le superfici opache.
-Medium e High, sullo stesso rendering software, costano circa quattro volte tanto: sono pensati
+Le viste del tramonto e della notte sono quelle che pagano aloni e fasci: restano entro il +15 % ammesso.
+Medium e High, sullo stesso rendering software, costano circa cinque volte tanto: sono pensati
 per le GPU e **non sono stati misurati su una GPU**. Dettagli in ADR-0011.
 
 ## Verifiche fatte
@@ -49,7 +71,9 @@ per le GPU e **non sono stati misurati su una GPU**. Dettagli in ADR-0011.
   `admin.html` e `dashboard.html` assenti.
 
 Test aggiornati perché fissavano scelte che il prompt sostituisce: Sim senza ombra e muri
-traslucidi. Resi stabili due test che fallivano a caso già prima (`SessionLogScoping`, `contextMenu`).
+traslucidi. Due test fallivano a caso già prima: `SessionLogScoping` e
+`contextMenu` (il secondo Sim poteva essere uscito per il lavoro o per una gita casuale; ora il test li
+tiene a casa, e passa 20 volte su 20).
 
 ## Difetti trovati strada facendo
 
@@ -62,10 +86,11 @@ traslucidi. Resi stabili due test che fallivano a caso già prima (`SessionLogSc
 
 ## Decisioni e passi che restano a Daniele
 
-1. **Pubblico o privato**, e quindi Access.
-2. **Nome.** "Sims" è un marchio di Electronic Arts. Proposte neutre: *Quattro Mura*, *Casa Viva*,
-   *Piccole Vite*, *Vicinato*, *Hearthside*. Nessuna è stata verificata come marchio o dominio.
-3. **Clic su Cloudflare**, nell'ordine del README. Il primo deploy non ha indirizzo di proposito.
+1. **Creare l'applicazione Access**, prima di tutto il resto, con la sola tua e-mail.
+2. **Collegare Workers Builds** al repository e fare il **primo deploy**. Passi esatti nel README.
+   La documentazione Cloudflare consente di proteggere un indirizzo `workers.dev`, ma non dice se accetta
+   quello di un Worker non ancora creato: il README ha l'alternativa sicura.
+3. Aprire al pubblico o usare un dominio proprio: non previsto in questo giro.
 4. **Durata del giorno.** `config/gameConfig.json` ha `dayDurationSec: 200` con velocità iniziale 60×:
    un giorno dura circa 3 secondi, la luce lampeggia e i bisogni vanno a zero subito. È bilanciamento,
    quindi non l'ho toccato, ma prima di mostrare il gioco va deciso (prima era 86400).
@@ -84,9 +109,9 @@ Con i muri abbassati le finestre illuminate si vedono come luce sul prato; con "
 
 ## Prova di due minuti su iPhone (dopo il deploy)
 
-1. Apri `/version.json`, poi il gioco: il badge deve coincidere.
+1. Accedi con Access, apri `/version.json`, poi il gioco: il badge deve coincidere.
 2. Crea una famiglia, poi Settings: annota "Quality in use" e "Frame time".
 3. Trascina con un dito, pizzica, ruota con due dita: nessun Sim deve partire da solo.
 4. Tieni premuto sul divano: deve aprirsi il menu.
 5. Build → posa un mobile; Save; chiudi Safari; riapri; Load.
-6. Guarda la casa di giorno e di notte e dimmi se le stanze si leggono bene.
+6. Guarda la casa all'alba, di giorno e di notte: le stanze si leggono bene? Lo specchio del bagno riflette?

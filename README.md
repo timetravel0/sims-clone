@@ -30,20 +30,25 @@ Free plan too ([billing](https://developers.cloudflare.com/workers/static-assets
 Free-plan ceilings are 20,000 files and 25 MiB per file; the build has 12 files,
 the largest 0.7 MB. No paid feature is used.
 
-### Before you start: two decisions
-
-1. **Public or private?**
-2. **Which name?** "The Sims" is a registered trademark of Electronic Arts. As a
-   private page the present name harms nobody; on a public one it is a real risk.
-   Choose a neutral name first (proposals in
-   [the report](docs/reports/2026-12-realism-cloudflare.md)). Until then every page
-   is sent with `X-Robots-Tag: noindex`.
+**Who can open it.** Only Daniele: the site stays behind Cloudflare Access, on the
+default `workers.dev` address. Access comes first, the deploy second. No custom domain.
 
 ### Steps, in order
 
-1. [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) →
-   **Create application** → connect GitHub → `timetravel0/sims-clone`.
-2. Settings of the build:
+`<subdomain>` is the account's own: Workers & Pages → Overview → *Your subdomain*.
+
+1. **Access first.** Dashboard → **Zero Trust → Access controls → Applications →
+   Create new application → Self-hosted and private → Add public hostname**.
+   If the domain is not in the list, **Switch to custom input**. Hostname:
+   `sims-clone.<subdomain>.workers.dev`, path empty.
+   Policy: action **Allow**, include **Emails** → your address only. Save.
+
+   *If the dashboard refuses the hostname because the Worker does not exist yet*, do
+   not deploy as is: set `"workers_dev": false` in `wrangler.jsonc`, push, do steps
+   2–3 (the Worker then has no address), protect it from the Worker's **Access** tab →
+   **Protect this Worker behind Access** → **All traffic**, and set `true` again.
+2. **Create the Worker.** [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) →
+   **Create application** → connect GitHub → `timetravel0/sims-clone`:
 
    | Field | Value |
    |---|---|
@@ -53,20 +58,17 @@ the largest 0.7 MB. No paid feature is used.
    | Deploy command | `npx wrangler deploy` |
    | Builds for other branches | off |
 
-3. **Deploy.** This is safe: `workers_dev` and `preview_urls` are `false`, so the
-   first deploy has no address and nobody can open it.
-4. **If private, protect the address before it exists**: Zero Trust → Access →
-   Applications → add a self-hosted application for `sims.hiddenbytes.dev` (or the
-   host you prefer) with a policy that allows only your e-mail.
-5. **Give it an address**: the Worker → **Settings → Domains & Routes → Add →
-   Custom domain** → `sims.hiddenbytes.dev`.
-   Prefer a `workers.dev` address? Set `"workers_dev": true` in `wrangler.jsonc` and
-   push; **Enable Cloudflare Access** is in the same Domains & Routes page. With this
-   route the address may be public for the moment between the two, so for a
-   private site use the custom domain.
-6. **Check what is live**: open `/version.json`. `version` and `build` must be the
-   ones of the commit you expect, and equal to the badge in the game's top-right
+3. **Deploy.**
+4. **Check that it is closed.** In a private window open
+   `https://sims-clone.<subdomain>.workers.dev/` and `/version.json`: both must land on
+   the Access sign-in page. If the game appears, switch `workers.dev` off in the
+   Worker's **Domains** tab and go back to step 1.
+5. **Check what is live.** Sign in and open `/version.json`: `version` must be `0.2.0`,
+   `build` the commit you expect, both equal to the badge in the game's top-right
    corner. A merge is not a deploy; only this proves it.
+
+Sources: [Access for Workers](https://developers.cloudflare.com/workers/configuration/cloudflare-access/),
+[workers.dev](https://developers.cloudflare.com/workers/configuration/routing/workers-dev/).
 
 Never write `[skip ci]` in a commit message: Workers Builds obeys it and silently
 skips the deploy.

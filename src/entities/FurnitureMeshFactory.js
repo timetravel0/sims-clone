@@ -83,6 +83,7 @@ class Kit extends Batch {
     const mesh = new THREE.Mesh(geo, _shadeMats.get(color));
     mesh.position.set(x, y, z);
     mesh.userData.lightShade = true;
+    mesh.userData.glow = 'lamp';
     this.group.add(mesh);
     return this;
   }
@@ -96,6 +97,7 @@ class Kit extends Batch {
     }
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), _screenMats.get(glow));
     mesh.position.set(x, y, z);
+    mesh.userData.glow = 'screen';
     this.group.add(mesh);
     return this;
   }
@@ -628,6 +630,7 @@ function firePit(accent) {
     const f = new THREE.Mesh(new THREE.ConeGeometry(0.065, h, 9), _screenMats.get('flame'));
     f.position.set(x, 0.14 + h / 2, z + FZ);
     f.userData.noShadow = true;
+    f.userData.glow = 'flame';
     k.group.add(f);
   }
   return k.done();

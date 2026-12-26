@@ -11,8 +11,8 @@
     "not_found_handling": "none"
   },
 
-  // Closed by default: the first deploy is reachable by nobody. Who may open the
-  // game, and at which address, is decided afterwards — see README, "Publishing".
-  "workers_dev": false,
+  // Private, on the default workers.dev address. The Cloudflare Access application
+  // must exist BEFORE the first deploy — see README, "Publishing".
+  "workers_dev": true,
   "preview_urls": false
 }

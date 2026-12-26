@@ -50,6 +50,7 @@ export class Exterior {
     this._world = world;
     this._grassCount = quality.grass ?? 0;
     this._leafDetail = quality.leafDetail ?? 1;
+    this._picketGap = quality.picketGap ?? 0.3;
     this._cars = [];
     this._headlights = surface('plastic', { color: 0xfff6d8, unique: true });
     this._lampHeads = surface('plastic', { color: 0xfff3c8, unique: true });
@@ -82,6 +83,8 @@ export class Exterior {
     this._buildVegetation(batch, doorX);
     this._buildMailbox(batch, doorX + 1.6);
     this._buildLamps(batch, doorX);
+    this._buildProps(batch, doorX);
+    this._buildFlowers(doorX);
     this._yard.add(batch.build());
     this._yard.add(flat.build(new THREE.Group(), { castShadow: false }));
     if (this._grassCount) this._buildTufts(doorX);
@@ -147,6 +150,7 @@ export class Exterior {
   _buildFence(b, doorX) {
     const x0 = -4.4, x1 = this._x1, z0 = -1.15, z1 = this._z1, white = 0xf4f0e6;
     const gaps = [[doorX - 1.15, doorX + 1.15], [this._driveX - 1.45, this._driveX + 1.45]];
+    const pickets = [];
     const run = (from, to, fixed, alongX) => {
       const len = to - from;
       if (len < 0.3) return;
@@ -156,6 +160,9 @@ export class Exterior {
         b.box('trim', white, 0.11, 0.72, 0.11, x, 0.3, z);
         b.box('trim', white, 0.15, 0.04, 0.15, x, 0.68, z);
       }
+      // Slats: instanced, each a touch different in height, lean and tone.
+      const slats = Math.floor(len / this._picketGap);
+      for (let i = 1; i < slats; i++) pickets.push({ u: from + (len * i) / slats, fixed, alongX });
       for (const y of [0.24, 0.5]) {
         b.box('trim', white, alongX ? len : 0.035, 0.075, alongX ? 0.035 : len,
           alongX ? (from + to) / 2 : fixed, y, alongX ? fixed : (from + to) / 2, { r: 0.008 });
@@ -167,6 +174,91 @@ export class Exterior {
     run(x0, x1, z1, true);
     run(z0, z1, x0, false);
     run(z0, z1, x1, false);
+    this._instances(softBox(0.075, 0.58, 0.022, 0.008), 'trim', pickets.length, (i, o, c) => {
+      const { u, fixed, alongX } = pickets[i], h = hash01(u * 3.3, fixed);
+      o.position.set(alongX ? u : fixed + 0.03, 0.29 + h * 0.02, alongX ? fixed + 0.03 : u);
+      o.rotation.set(0, alongX ? 0 : Math.PI / 2, (h - 0.5) * 0.05);
+      o.scale.set(1, 0.94 + h * 0.12, 1);
+      c.set(white).multiplyScalar(0.9 + hash01(fixed, u) * 0.1);
+    });
+  }
+
+  /** One draw call for any number of copies; `lay(i, object, color)` places each. */
+  _instances(geo, cls, count, lay) {
+    if (!count) return;
+    const n = geo.attributes.position.count;
+    geo.setAttribute('color', new THREE.BufferAttribute(new Float32Array(n * 3).fill(1), 3));
+    if (!geo.attributes.uv) geo.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(n * 2), 2));
+    const mesh = new THREE.InstancedMesh(geo, surface(cls), count);
+    const o = new THREE.Object3D(), c = new THREE.Color();
+    for (let i = 0; i < count; i++) {
+      o.position.set(0, 0, 0); o.rotation.set(0, 0, 0); o.scale.set(1, 1, 1);
+      lay(i, o, c);
+      o.updateMatrix();
+      mesh.setMatrixAt(i, o.matrix);
+      mesh.setColorAt(i, c);
+    }
+    mesh.castShadow = mesh.receiveShadow = true;
+    mesh.raycast = () => {};
+    this._yard.add(mesh);
+  }
+
+  /** What collects around a house and along a street. */
+  _buildProps(b, doorX) {
+    const kerb = ROAD_Z + 2.15, wx = this._driveX + 1.75;
+    for (const [i, col] of [[0, 0x3d5c48], [1, 0x3b5878]]) {           // wheelie bins
+      const x = wx + i * 0.52, z = -0.55;
+      b.box('plastic', col, 0.42, 0.72, 0.46, x, 0.36, z, { r: 0.03 });
+      b.box('plastic', new THREE.Color(col).multiplyScalar(1.25), 0.46, 0.06, 0.52, x, 0.75, z, { r: 0.02, rx: -0.05 });
+      for (const e of [-0.15, 0.15]) b.cyl('rubber', 0x222428, 0.07, 0.07, 0.05, x + e, 0.03, z + 0.22, { rz: Math.PI / 2, seg: 12 });
+    }
+    const hx = doorX - 3.6;                                              // hydrant
+    b.cyl('enamel', 0xc0392b, 0.1, 0.12, 0.42, hx, 0.22, kerb);
+    b.ball('enamel', 0xc0392b, 0.11, hx, 0.44, kerb);
+    b.cyl('enamel', 0xd9d4c8, 0.04, 0.04, 0.32, hx, 0.3, kerb, { rz: Math.PI / 2 });
+    const bx = doorX - 9.5;                                              // bench
+    for (let i = 0; i < 3; i++) b.box('wood', 0x9a6b42, 1.5, 0.04, 0.11, bx, 0.42, kerb + 0.5 + i * 0.13);
+    for (let i = 0; i < 2; i++) b.box('wood', 0x9a6b42, 1.5, 0.1, 0.035, bx, 0.6 + i * 0.14, kerb + 0.84);
+    for (const e of [-0.6, 0.6]) b.box('enamel', 0x39424a, 0.05, 0.75, 0.4, bx + e, 0.36, kerb + 0.68, { r: 0.012 });
+    for (const e of [-0.72, 0.72]) {                                     // pots by the door
+      b.cyl('ceramic', 0xb0603f, 0.17, 0.12, 0.28, doorX + e, 0.2, -0.45, { seg: 16 });
+      this._shrub(b, doorX + e, -0.45, 0.62, 0xa8c85c);
+    }
+    // Garden: a round table with two chairs, and a bird bath.
+    const gx = this._x1 - 2.2, gz = this._h * 0.52;
+    b.cyl('enamel', 0xe9efe9, 0.42, 0.42, 0.035, gx, 0.62, gz, { seg: 26 });
+    b.cyl('enamel', 0xcfd8d2, 0.03, 0.03, 0.62, gx, 0.3, gz);
+    b.cyl('enamel', 0xcfd8d2, 0.2, 0.24, 0.03, gx, -0.03, gz);
+    for (const e of [-1, 1]) {
+      b.box('enamel', 0xe9efe9, 0.36, 0.03, 0.36, gx, 0.36, gz + e * 0.66, { r: 0.012 });
+      b.box('enamel', 0xe9efe9, 0.36, 0.4, 0.03, gx, 0.58, gz + e * 0.84, { r: 0.012 });
+      for (const sx of [-0.15, 0.15]) for (const sz of [-0.15, 0.15]) b.cyl('enamel', 0xcfd8d2, 0.014, 0.014, 0.42, gx + sx, 0.15, gz + e * 0.66 + sz, { seg: 6 });
+    }
+    b.cyl('stone', 0xc9c2b3, 0.08, 0.14, 0.6, -2.4, 0.24, this._h * 0.55);
+    b.cyl('stone', 0xd6cfc0, 0.34, 0.16, 0.12, -2.4, 0.58, this._h * 0.55, { seg: 24 });
+    b.cyl('ceramic', 0x7fb4c0, 0.28, 0.28, 0.01, -2.4, 0.638, this._h * 0.55, { seg: 24 });
+  }
+
+  /** Beds in bloom: under the front windows and along the back fence. */
+  _buildFlowers(doorX) {
+    const spots = [];
+    for (let i = 0; i < 190; i++) {
+      const back = i % 3 === 0;
+      const x = back ? 0.5 + hash01(i, 2.2) * (this._w - 1) : 0.5 + hash01(i, 3.1) * (this._w - 1.5);
+      const z = back ? this._z1 - 0.3 - hash01(i, 4.4) * 0.35 : -0.52 - hash01(i, 5.5) * 0.34;
+      if (!back && (Math.abs(x - this._driveX) < 2.6 || Math.abs(x - doorX) < 1.3)) continue;
+      spots.push([x, z, hash01(i, 6.6), hash01(i, 7.7)]);
+    }
+    const blooms = [0xe0607a, 0xf2b04a, 0xb58ad6, 0xf6e27a, 0xf4f0ea];
+    this._instances(new THREE.CylinderGeometry(0.008, 0.012, 0.2, 4), 'leaf', spots.length, (i, o, c) => {
+      const [x, z, h] = spots[i];
+      o.position.set(x, 0.02 + h * 0.06, z); o.scale.y = 0.8 + h * 0.9; c.set(0x4d8a3c);
+    });
+    this._instances(new THREE.IcosahedronGeometry(0.05, 0), 'fabric', spots.length, (i, o, c) => {
+      const [x, z, h, k] = spots[i];
+      o.position.set(x, 0.11 + h * 0.14, z); o.rotation.set(k * 3, h * 6, 0); o.scale.setScalar(0.7 + k * 0.7);
+      c.set(blooms[Math.floor(k * 5) % 5]);
+    });
   }
 
   /** Tapered, slightly leaning trunk with limbs, and a crown of many soft masses. */
@@ -289,6 +381,7 @@ export class Exterior {
     for (const g of heads) {
       const m = new THREE.Mesh(g, this._lampHeads);
       m.raycast = () => {};
+      m.userData.glow = 'street';
       this._yard.add(m);
     }
   }
@@ -349,6 +442,7 @@ export class Exterior {
     for (const e of [-0.28, 0.28]) {
       const hl = new THREE.Mesh(softBox(0.04, 0.09, 0.17, 0.015), this._headlights);
       hl.position.set(1.0, 0.42, e);
+      hl.userData.glow = 'headlight';
       g.add(hl);
     }
     const blob = makeShadowBlob(2.9, 1.7);

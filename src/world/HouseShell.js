@@ -20,6 +20,8 @@ import { TILE } from './TileMap.js';
 import { Batch, disposeGroup, leafBlob } from './geometry.js';
 import { VIEW, glassMaterial, lightPoolMaterial } from './materials.js';
 import { fitBed } from '../entities/FurnitureMeshFactory.js';
+import { LightShafts, shaftStrength } from './LightShafts.js';
+import { Mirror } from './Mirror.js';
 import { DEFAULT_HOUSE_WINDOWS } from '../config/defaultScenario.js';
 
 export const WALL_H = 2.25;
@@ -64,8 +66,14 @@ export function cutHeight(group, angle, { wallsUp = false } = {}) {
 }
 
 export class HouseShell {
-  constructor(scene, world) {
+  /** @param {object} [quality] tier (Quality.js): roof relief, mirror, light shafts */
+  constructor(scene, world, quality = {}) {
     this._scene = scene;
+    this._roofTiles = !!quality.roofTiles;
+    this._shafts = quality.shaftSheets ? new LightShafts(quality) : null;
+    if (this._shafts) scene.add(this._shafts.group);
+    this.mirror = quality.mirrorSize ? new Mirror(quality) : null;
+    if (this.mirror) scene.add(this.mirror.mesh);
     this._world = world;
     this._group = new THREE.Group();
     this._group.name = 'house-shell';
@@ -128,11 +136,13 @@ export class HouseShell {
     const shell = new Batch({ indoor: true, cut: true });
     const outside = new Batch({ cut: true });
     this._windows = [];
+    this._mirrorSpot = null;
     this._floors(finish);
     this._perimeter(shell, outside, finish);
     this._interior(shell, finish);
     this._group.add(shell.build(new THREE.Group(), { raycast: false }));
     this._group.add(outside.build(new THREE.Group(), { raycast: false }));
+    this.mirror?.place(this._mirrorSpot);
     this._panes();
     this._decor = null;           // went with the old children
     this._decorVersion = -1;
@@ -283,6 +293,7 @@ export class HouseShell {
 
       this._eaves(outside, s, at, box);
       this._pictures(shell, s, box, openings, finish);
+      this._findMirror(shell, s, box, at, openings, finish);
     }
   }
 
@@ -306,6 +317,20 @@ export class HouseShell {
     const deco = { side: s.cut, deco: true };
     outside.add('roof', quad(p(a0, yEave, OUTER - out), p(a1, yEave, OUTER - out), p(b1, yHead, INNER), p(b0, yHead, INNER)),
       ROOF, { ...deco, grain: 0 });
+    if (this._roofTiles) {
+      // Real tiles on the slope: rows overlap, no two quite the same red or tilt.
+      const rows = 5, slope = Math.atan2(yHead - yEave, INNER - OUTER + out), tone = new THREE.Color();
+      for (let j = 0; j < rows; j++) {
+        const k = (j + 0.5) / rows, v = OUTER - out + (INNER - OUTER + out) * k, y = yEave + (yHead - yEave) * k + 0.02;
+        const u0 = a0 + (b0 - a0) * k + 0.1, u1 = a1 + (b1 - a1) * k - 0.1;
+        for (let u = u0 + (j % 2) * 0.12, i = 0; u < u1; u += 0.245, i++) {
+          const h = Math.abs(Math.sin(u * 91.7 + j * 47.3 + s.cut * 13));
+          const p = at(u, v, deco);
+          const g = new THREE.BoxGeometry(0.225, 0.028, 0.24).rotateX(-slope + 0.1 + h * 0.03);
+          outside.add('roof', g, tone.set(ROOF).multiplyScalar(0.8 + h * 0.42).clone(), { ...p, y: y + h * 0.008, grain: 0 });
+        }
+      }
+    }
     box(outside, 'trim', TRIM, a1 - a0, 0.16, 0.04, (a0 + a1) / 2, yEave - 0.05, OUTER - out + 0.02, deco);
     box(outside, 'metal', 0xd8d4cb, a1 - a0 + 0.04, 0.08, 0.09, (a0 + a1) / 2, yEave + 0.01, OUTER - out - 0.03, deco);
     box(outside, 'trim', TRIM, b1 - b0 + 0.1, 0.4, 0.05, (b0 + b1) / 2, WALL_H + 0.18, INNER + 0.0, deco);
@@ -332,6 +357,24 @@ export class HouseShell {
       box(shell, 'paint', tint, w - 0.2, h - 0.2, 0.02, t, 1.45, INNER + 0.042, { deco: true });
       hung++;
     }
+  }
+
+  /** The first washbasin standing against an outside wall of a bathroom gets the mirror. */
+  _findMirror(shell, s, box, at, openings, finish) {
+    if (this._mirrorSpot || !this.mirror) return;
+    const basin = this._world.furniture.find(f => {
+      if (f.id !== 'sink' || finish(f.gx, f.gz) !== FINISH.bathroom) return false;
+      const t = s.cut === CUT.north || s.cut === CUT.south ? f.gx : f.gz, [x, z] = s.inTile(t);
+      return x === f.gx && z === f.gz && !openings.some(o => Math.abs(o.u - t) < 1.05);
+    });
+    if (!basin) return;
+    const u = s.cut === CUT.north || s.cut === CUT.south ? basin.gx : basin.gz, w = 0.92, h = 0.92, y = 1.52;
+    for (const e of [-1, 1]) {
+      box(shell, 'wood', 0x7a5a40, 0.05, h + 0.1, 0.05, u + e * (w / 2 + 0.02), y, INNER + 0.025, { deco: true });
+      box(shell, 'wood', 0x7a5a40, w + 0.09, 0.05, 0.05, u, y + e * (h / 2 + 0.02), INNER + 0.025, { deco: true });
+    }
+    const p = at(u, INNER + 0.032);
+    this._mirrorSpot = { x: p.x, y, z: p.z, yaw: s.yaw, w, h, side: s.cut };
   }
 
   // ── Inside walls ──────────────────────────────────────────────────────────
@@ -451,6 +494,8 @@ export class HouseShell {
     this._sunMat.color.copy(color);
     const lit = color.r + color.g + color.b > 0.01 && toSun.y > 0.12;
     this._sunPatches.visible = lit;
+    this._beams = [];
+    this._beamsStale = true;
     if (!lit) return;
     const W = this._world.tilemap.width, H = this._world.tilemap.height;
     const pos = this._sunPatches.geometry.attributes.position;
@@ -459,9 +504,13 @@ export class HouseShell {
       const [nx, nz] = NORMALS[w.side.cut];
       const into = nx * toSun.x + nz * toSun.z > 0.08;       // the sun is on this window's side
       const corners = [[-1, w.y0], [1, w.y0], [1, w.y1], [-1, w.y1]];
+      const beam = { lit: into, side: w.side.cut, top: [], floor: [] };
+      this._beams.push(beam);
       corners.forEach(([e, y], c) => {
         const [x, z] = w.side.toWorld(w.u + e * w.w / 2, INNER);
         const fx = Math.min(W - 1.5, Math.max(0.5, x + kx * y)), fz = Math.min(H - 1.5, Math.max(0.5, z + kz * y));
+        beam.top.push([x, y, z]);
+        beam.floor.push([fx, 0.02, fz]);
         pos.setXYZ(i * 4 + c, into ? fx : 0, into ? 0.016 : -5, into ? fz : 0);
       });
     });
@@ -560,6 +609,22 @@ export class HouseShell {
     this._decor = batch.build(new THREE.Group(), { raycast: false });
     this._decor.name = 'interior-decor';
     this._group.add(this._decor);
+  }
+
+  /** True while a wall group stands at (nearly) full height. */
+  isUp(group) { return VIEW.uCut.value[group] > WALL_H - 0.15; }
+
+  /** Sunbeams: rebuilt when the sun or the cutaway moves, animated every frame. */
+  updateShafts(dt, sunHeight, sunlight, color, pixelsPerTile) {
+    if (!this._shafts) return;
+    const strength = shaftStrength(sunHeight, sunlight);
+    const walls = [0, 1, 2, 3].map(g => (this.isUp(g) ? 1 : 0)).join('');
+    if (strength > 0.01 && (this._beamsStale || this._beamWalls !== walls)) {
+      this._beamsStale = false;
+      this._beamWalls = walls;
+      this._shafts.rebuild(this._beams ?? [], g => this.isUp(g));
+    }
+    this._shafts.update(dt, strength, color, pixelsPerTile);
   }
 
   // ── Per frame ─────────────────────────────────────────────────────────────

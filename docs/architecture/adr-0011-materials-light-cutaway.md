@@ -32,8 +32,21 @@
    ratio may step down.
 7. **View code never calls `Math.random`** — it would shift the seeded stream of
    the simulation (ADR-0006).
+8. **One surface truly reflects**: the bathroom mirror (`Mirror.js`). The view is
+   orthographic, so the reflected camera is cropped to the glass and culls nearly
+   everything. Other glossy surfaces keep the environment map.
+9. **Bloom comes from an inventory, not from bright pixels** (`Glow.js`). Only meshes
+   marked `userData.glow` are drawn into the glow target; intensities and threshold
+   are in `EMITTERS`. A white wall at noon cannot bloom, and by day the pass is off.
+   Known limit: the glow is not occluded by what stands in front of a lamp.
+10. **Light shafts are layered sheets** (`LightShafts.js`) between a window and the sun
+    patch it already casts, depth-tested, faded out before the sun is high.
+11. **Repeated small things are instanced** with per-copy height, lean and tone.
 
 ## Low tier
+
+- Mirror at 128 px every sixth frame, halos instead of the blur pass, three shaft
+  sheets, no dust, no roof relief.
 
 - No multisampling, drawn at 1.25× pixels instead: multisampling was half of a
   software-rendered frame (207 → 96 ms).
@@ -50,17 +63,22 @@ machine: these numbers compare two revisions, they do not predict a phone.**
 
 | View | Baseline | Now, automatic tier (Low) | |
 |---|---|---|---|
-| default, morning | 165.3 ms | 160.1 ms | −3 % |
-| default, noon | 165.6 ms | 154.4 ms | −7 % |
-| default, sunset | 166.6 ms | 166.4 ms | 0 % |
-| default, night | 174.7 ms | 162.8 ms | −7 % |
-| living room, noon | 194.2 ms | 163.1 ms | −16 % |
-| living room, night | 191.7 ms | 169.5 ms | −12 % |
-| draw calls, default view | 529 | 303–313 | −41 % |
-| triangles, default view | 28,940 | 119,938 | ×4.1 |
-| walls (all − hidden) | 26.8 ms | 16.2 ms | −40 % |
+| default, morning | 168.0 ms | 174.5 ms | +4 % |
+| default, noon | 167.3 ms | 160.5 ms | −4 % |
+| default, sunset | 165.5 ms | 181.7 ms | +10 % |
+| default, night | 160.6 ms | 178.2 ms | +11 % |
+| living room, noon | 190.3 ms | 169.6 ms | −11 % |
+| living room, night | 187.9 ms | 173.4 ms | −8 % |
+| morning shafts | 192.4 ms | 179.1 ms | −7 % |
+| dusk interior | 181.8 ms | 180.2 ms | −1 % |
+| draw calls, default view | 529 | 311–322 | −40 % |
+| triangles, default view | 28,940 | 139,188 | ×4.8 |
+| walls (all − hidden), measured before the levers of points 8–11 | 26.8 ms | 16.2 ms | −40 % |
 
-Medium and High cost ~630–760 ms per frame on the same software renderer. They
+Cost of each lever, on/off in the same scene: mirror 4–11 ms per redraw on Low, ~50 on
+High; glow at night 4 ms on Low, 42 on High, none by day; shafts below the noise.
+
+Medium and High cost ~600–900 ms per frame on the same software renderer. They
 exist for GPUs, and the speed test only hands them to one. ADR-0010's 3.5 ms wall
 figure was taken on a GPU and cannot be reproduced here; the relative cost fell.
 

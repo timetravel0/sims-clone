@@ -13,7 +13,7 @@ test.describe('canvas context menu (real raycast)', () => {
     const { pageErrors } = collectErrors(page);
     // Two sims: the actor (selected) and a second household member to
     // right-click — a single-sim household has no social target on the lot.
-    await bootNewGame(page, { sims: 2 });
+    await bootNewGame(page, { sims: 2, everyoneHome: true });
     await clearCanvasOverlays(page);
     await page.locator('#btn-pause').click();
 

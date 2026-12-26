@@ -8,7 +8,7 @@
 
 /** Drives the SimCreator to completion with default values and waits for the live game to boot.
  * `sims` > 1 clicks "+ Add Sim" on the creator's sims step to grow the household. */
-export async function bootNewGame(page, { householdName = 'E2E Household', sims = 1 } = {}) {
+export async function bootNewGame(page, { householdName = 'E2E Household', sims = 1, everyoneHome = false } = {}) {
   await page.goto('/');
 
   // Fresh context -> straight to the creator. Guard against the Start Menu
@@ -47,6 +47,15 @@ export async function bootNewGame(page, { householdName = 'E2E Household', sims 
   await page.evaluate(async () => {
     const { default: cfg } = await import('/src/config/gameConfig.js');
     cfg.time = { ...(cfg.time ?? {}), dayDurationSec: 86400 };
+  });
+
+  // A founder can be handed a job whose shift is already running at the start
+  // hour, or go on a random outing. Specs that need company opt out of both.
+  if (everyoneHome) await page.evaluate(async () => {
+    const { CareerSystem } = await import('/src/systems/CareerSystem.js');
+    const { OffLotSimulationSystem } = await import('/src/systems/OffLotSimulationSystem.js');
+    CareerSystem.prototype._isInShift = () => false;
+    OffLotSimulationSystem.prototype._canStartOuting = () => false;
   });
 
   await page.locator('#sc-start').click();
