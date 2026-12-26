@@ -44,7 +44,7 @@ export class SimCreator {
   }
 
   _blankSim() {
-    return { name: 'Sim', gender: '♂ Male', skintone: SKIN_TONES[0],
+    return { name: 'Resident', gender: '♂ Male', skintone: SKIN_TONES[0],
              hairColor: HAIR_COLORS[0], traits: [],
              age: 'youngAdult', education: 1, career: 'unemployed' };
   }
@@ -61,11 +61,11 @@ export class SimCreator {
   _buildHTML() {
     return `
       <div class="sc-modal">
-        <div class="sc-header">Create a Household</div>
+        <div class="sc-header"><b>Mulis</b> Move a family in</div>
         <div class="sc-steps">
           <span class="sc-step${this._step==='household'?' active':''}">1 Household</span>
           <span class="sc-sep">›</span>
-          <span class="sc-step${this._step==='sims'?' active':''}">2 Sims</span>
+          <span class="sc-step${this._step==='sims'?' active':''}">2 Residents</span>
           <span class="sc-sep">›</span>
           <span class="sc-step${this._step==='relations'?' active':''}">3 Relations</span>
           <span class="sc-sep">›</span>
@@ -82,7 +82,7 @@ export class SimCreator {
       return `
         <label class="sc-label">Household Name</label>
         <input id="sc-household" class="sc-input" value="${this._escape(this._household)}" maxlength="32"/>
-        <label class="sc-label" style="margin-top:12px">Starting Budget (§)</label>
+        <label class="sc-label" style="margin-top:12px">Starting coins (◉)</label>
         <input id="sc-budget" class="sc-input" type="number" min="0" max="9999999" step="500" value="${this._budget}"/>
         <p style="color:#7a7974;font-size:12px;margin-top:8px">Name your family or group and set how much money they start with.</p>`;
     }
@@ -108,7 +108,7 @@ export class SimCreator {
 
       return `
         <div class="sc-simtabs">${tabs}
-          ${ this._simDefs.length < 4 ? '<button id="sc-addsim">➕ Add Sim</button>' : '' }
+          ${ this._simDefs.length < 4 ? '<button id="sc-addsim">➕ Add resident</button>' : '' }
           ${ this._simDefs.length > 1 ? `<button id="sc-remsim" data-idx="${this._editIndex}">− Remove</button>` : '' }
         </div>
         <div class="sc-form">
@@ -137,7 +137,7 @@ export class SimCreator {
     if (this._step === 'relations') {
       const pairs = this._pairs();
       if (pairs.length === 0) {
-        return `<p style="color:#7a7974;font-size:13px;padding:8px">Aggiungi almeno due Sim per impostare le relazioni.</p>`;
+        return `<p style="color:#7a7974;font-size:13px;padding:8px">Aggiungi almeno due residenti per impostare le relazioni.</p>`;
       }
       const rows = pairs.map(([i,j]) => {
         const key = `${i}-${j}`;
@@ -148,7 +148,7 @@ export class SimCreator {
           <select class="sc-rel sc-input" data-key="${key}" style="flex:1">${opts}</select>
         </div>`;
       }).join('');
-      return `<p style="color:#7a7974;font-size:12px;margin-bottom:10px">Imposta come sono legati i Sim della famiglia.</p>${rows}`;
+      return `<p style="color:#7a7974;font-size:12px;margin-bottom:10px">Imposta come sono legati i residenti della famiglia.</p>${rows}`;
     }
     if (this._step === 'confirm') {
       const stageLabel  = id => (LIFE_STAGES.find(st => st[0] === id)?.[1]) ?? id;
@@ -168,7 +168,7 @@ export class SimCreator {
       return `
         <div style="text-align:center;margin-bottom:12px">
           <b style="font-size:16px">${this._escape(this._household)}</b>
-          <p style="color:#7a7974;font-size:12px;margin-top:4px">${this._simDefs.length} Sim${this._simDefs.length>1?'s':''} · budget §${Number(this._budget).toLocaleString()}</p>
+          <p style="color:#7a7974;font-size:12px;margin-top:4px">${this._simDefs.length} Resident${this._simDefs.length>1?'s':''} · budget ◉${Number(this._budget).toLocaleString()}</p>
         </div>
         <div class="sc-confirm-grid">${cards}</div>
         ${relText.length ? `<div style="margin-top:12px;font-size:12px;color:#9fa8b5">${relText.map(t=>this._escape(t)).join('<br>')}</div>` : ''}`;
@@ -219,9 +219,9 @@ export class SimCreator {
     });
     // Sim form
     document.getElementById('sc-simname')?.addEventListener('input', e => {
-      this._simDefs[this._editIndex].name = e.target.value || 'Sim';
+      this._simDefs[this._editIndex].name = e.target.value || 'Resident';
       this._el.querySelectorAll('.sc-simtab')[this._editIndex]?.textContent !== undefined &&
-        (this._el.querySelectorAll('.sc-simtab')[this._editIndex].textContent = e.target.value || 'Sim');
+        (this._el.querySelectorAll('.sc-simtab')[this._editIndex].textContent = e.target.value || 'Resident');
     });
     this._el.querySelectorAll('[data-gender]').forEach(b =>
       b.addEventListener('click', () => { this._simDefs[this._editIndex].gender = b.dataset.gender; this._render(); }));

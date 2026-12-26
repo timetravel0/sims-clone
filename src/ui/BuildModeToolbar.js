@@ -4,7 +4,7 @@
  * Shown/hidden when buildMode.active changes (buildMode:changed event).
  *
  * Buttons: Furniture | Wall | Door | Eraser | Exit Build Mode
- * Also shows current §budget and weather state.
+ * Also shows current ◉budget and weather state.
  *
  * DOM anchor: <div id="build-toolbar">
  */
@@ -14,8 +14,8 @@ import { weatherSystem } from '../systems/WeatherSystem.js';
 
 const TOOL_BUTTONS = [
   { id: 'furniture', label: '🛋 Furniture', title: 'Place furniture' },
-  { id: 'wall',      label: '🧱 Wall',      title: 'Draw walls (§250/seg)' },
-  { id: 'door',      label: '🚪 Door',      title: 'Place door (§500)' },
+  { id: 'wall',      label: '🧱 Wall',      title: 'Draw walls (◉250/seg)' },
+  { id: 'door',      label: '🚪 Door',      title: 'Place door (◉500)' },
   { id: 'eraser',    label: '🧹 Erase',     title: 'Remove wall or door' },
 ];
 
@@ -49,7 +49,7 @@ export class BuildModeToolbar {
 
     this._el.innerHTML = `
       <span class="bt-weather" title="Weather">${wIcon} ${weather}</span>
-      <span class="bt-funds">§${funds.toLocaleString()}</span>
+      <span class="bt-funds">◉${funds.toLocaleString()}</span>
       ${TOOL_BUTTONS.map(b => `
         <button class="bt-btn" data-tool="${b.id}" title="${b.title}">${b.label}</button>
       `).join('')}
@@ -80,7 +80,7 @@ export class BuildModeToolbar {
 
   _updateFunds() {
     const el = this._el?.querySelector('.bt-funds');
-    if (el) el.textContent = `§${budgetSystem.funds.toLocaleString()}`;
+    if (el) el.textContent = `◉${budgetSystem.funds.toLocaleString()}`;
   }
 
   _updateWeather() {

@@ -259,14 +259,14 @@ export class AutonomousShoppingSystem {
     budget.debit(cost, 'craft', { makerId: sim.id, objectId: def.id });
 
     this._craftCd = 600;
-    sim.showBubble?.(`Crafted ${def.label} (−§${cost})`, 2.5);
+    sim.showBubble?.(`Crafted ${def.label} (−◉${cost})`, 2.5);
     bus.emit('household:crafted', {
       tick: this._game.tick, makerId: sim.id, makerName: sim.name,
       objectId: def.id, objectLabel: def.label, needTarget: need, cost,
       restoreRate: def.restoreRate, gx: placement.gx, gz: placement.gz,
     });
     bus.emit('story:entry', {
-      text: `${sim.name} crafted a ${CRAFT_NOUNS[need]} at the workbench (−§${cost}).`,
+      text: `${sim.name} crafted a ${CRAFT_NOUNS[need]} at the workbench (−◉${cost}).`,
       cat: 'family', category: 'family',
     });
   }

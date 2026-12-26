@@ -115,7 +115,7 @@ export class LifePage {
     if (age) h += `<span style="color:#aaa;font-size:11px">${age.ageYears}y</span>`;
     h += `</div>`;
     const mood = sim._moodLabel || (sim.brain?.emotions?.tier);
-    if (mood) h += `<div style="color:#80cbc4;font-size:11px;margin-bottom:8px">😊 ${mood}${sim.currentAction ? ` · ${sim.currentAction}` : ''}</div>`;
+    if (mood) h += `<div style="color:#f0c890;font-size:11px;margin-bottom:8px">😊 ${mood}${sim.currentAction ? ` · ${sim.currentAction}` : ''}</div>`;
 
     // Needs
     const needs = sim.needs?.getAll?.() ?? {};
@@ -135,12 +135,12 @@ export class LifePage {
     if (career) {
       const c = career.career;
       let cb = `<div style="display:flex;justify-content:space-between"><span style="color:#eee;font-weight:700">${c.emoji} ${c.label}</span><span style="color:#ffd580">Lv.${career.level}</span></div>`;
-      cb += `<div style="display:flex;justify-content:space-between;margin-top:4px;color:#aaa"><span>💰 §${Math.floor(career.simoleons).toLocaleString()}</span>${career.atWork ? '<span style="color:#81c784">▶ Al lavoro</span>' : '<span style="color:#888">🏠 Casa</span>'}</div>`;
+      cb += `<div style="display:flex;justify-content:space-between;margin-top:4px;color:#aaa"><span>💰 ◉${Math.floor(career.earnings).toLocaleString()}</span>${career.atWork ? '<span style="color:#81c784">▶ Al lavoro</span>' : '<span style="color:#888">🏠 Casa</span>'}</div>`;
       // Career picker (the "force the job" menu the user missed).
       cb += `<select class="life-career" data-sim="${sim.id}" style="width:100%;margin-top:8px;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);border-radius:6px;color:#eee;padding:4px 8px;font-size:11px">`;
       for (const cc of CAREERS) {
         const sel = cc.id === career.careerId ? 'selected' : '';
-        cb += `<option value="${cc.id}" ${sel}>${cc.emoji} ${cc.label} · §${cc.salaryPerDay}/g</option>`;
+        cb += `<option value="${cc.id}" ${sel}>${cc.emoji} ${cc.label} · ◉${cc.salaryPerDay}/g</option>`;
       }
       cb += `</select>`;
       h += box(cb);
@@ -163,7 +163,7 @@ export class LifePage {
       if (ill) {
         const booked = game.doctor?._pending?.has?.(sim.id);
         fb += booked
-          ? `<div style="margin-top:6px;color:#80cbc4">🩺 Visita medica in arrivo…</div>`
+          ? `<div style="margin-top:6px;color:#f0c890">🩺 Visita medica in arrivo…</div>`
           : `<button class="life-doctor" data-sim="${sim.id}" style="margin-top:6px;background:#2a4a5a;border:1px solid #3a6a7a;color:#cde;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px">🩺 Chiama il dottore</button>`;
       }
       h += box(fb);

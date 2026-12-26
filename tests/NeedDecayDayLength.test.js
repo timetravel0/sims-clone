@@ -6,7 +6,7 @@ import cfg from '../src/config/gameConfig.js';
 // real-time feature made the game-day tunable (default 86400). Decay is applied
 // per accumulated dt and a game-day spans dayDurationSec units, so without
 // normalisation a 60× longer day drained needs 60× faster per game-day → Daniele
-// starved to death within game-minutes despite §2M and constant cooking.
+// starved to death within game-minutes despite ◉2M and constant cooking.
 function hungerDropOverOneDay(dayDurationSec) {
   cfg.time = { ...(cfg.time ?? {}), dayDurationSec };
   const n = new SimNeeds({}); // neutral personality

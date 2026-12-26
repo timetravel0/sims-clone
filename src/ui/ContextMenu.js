@@ -146,7 +146,7 @@ export class ContextMenu {
     const busy = fur.inUse || (fur.reservedBy && fur.reservedBy !== selectedSim?.id);
     if (fur.broken) {
       items.push({
-        label: `⚠️ Rotto · riparazione §${fur.repairCost ?? 25}`,
+        label: `⚠️ Rotto · riparazione ◉${fur.repairCost ?? 25}`,
         action: () => {},
       });
     } else if (!busy) {

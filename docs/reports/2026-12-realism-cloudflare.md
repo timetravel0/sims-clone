@@ -1,3 +1,13 @@
+> **Aggiornamento, 26 dicembre 2026, v0.3.0.** Il gioco ora si chiama **Mulis**. Il testo qui sotto descrive la
+> v0.2.0 e usa i nomi di allora; per pubblicare vale il README.
+>
+> - "Sim" → **Resident**; `§` e Simoleons → **monete, ◉**; cristallo verde → **lanterna ambrata**.
+> - Barra comandi, pannelli e coda azioni ridisegnati (dock piatto prugna e ambra, azione in corso a parole).
+> - Pagina, pacchetto, Worker, database e chiavi di salvataggio rinominati. I salvataggi vecchi si aprono ancora.
+> - Un test e il controllo e2e bloccano il ritorno di quei nomi e simboli.
+> - Restano solo nel codice, non visibili: `sim` come nome di variabile e i vecchi nomi dei file per leggere i salvataggi.
+> - Il nome non è stato verificato come marchio (EUIPO, UIBM).
+
 # Report — realismo credibile e predisposizione Cloudflare (v0.2.0)
 
 26 dicembre 2026. Prompt eseguito: `docs/opus-prompt-realism-cloudflare.md`, M0–M8.

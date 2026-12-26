@@ -131,7 +131,7 @@ export class SimStatusLog {
     entry.className = `log-entry cat-${cat}`;
 
     const dotColor = { drama:'#ef9a9a', positive:'#a5d6a7', mood:'#ffd54f',
-                       gossip:'#ce93d8', action:'#80cbc4', need:'#ffcc80' }[cat] || '#555';
+                       gossip:'#ce93d8', action:'#f0c890', need:'#ffcc80' }[cat] || '#555';
     entry.innerHTML = `
       <span class="log-dot" style="background:${dotColor}"></span>
       <span class="log-time">${clockText(window._game?.clock?.hour)}</span>

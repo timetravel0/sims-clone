@@ -9,7 +9,7 @@ export const FAMILY_RULES = {
   maxHouseholdSize:     6,   // total household members
   maxChildrenPerCouple: 3,   // children sharing the same two parents
   maxDependentChildren: 4,   // child records currently in the household
-  birthFundsThreshold:  3000, // financial readiness (budget §)
+  birthFundsThreshold:  3000, // financial readiness (budget ◉)
   minRomanceForChild:   45,  // relationship stability (graph romance score)
   allowAutonomousBirths: true, // master switch for autonomous reproduction
 };

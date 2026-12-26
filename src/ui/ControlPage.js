@@ -7,7 +7,7 @@
  *     that systems read live (DayNightCycle, SimNeeds, HealthSystem, UtilityAIPlanner).
  *     Edits also persist to config/gameConfig.json (debounced POST /admin/save) so
  *     they survive the next launch.
- *   • Macros (God): per-Sim Make Evil/Good, life events, give §; world levers
+ *   • Macros (God): per-Sim Make Evil/Good, life events, give ◉; world levers
  *     (global meanness, make everyone evil/nice).
  *
  * The periodic refresh pauses while an INPUT/SELECT is focused so edits aren't
@@ -130,18 +130,18 @@ export class ControlPage {
     // Macros
     const opts = this._members().map(s => `<option value="${s.id}">${s.name}</option>`).join('');
     const btn = (cls, label, extra = '') => `<button class="${cls}" ${extra} style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.18);color:#ddd;border-radius:6px;padding:5px 10px;cursor:pointer;margin:2px">${label}</button>`;
-    html += sect('Macro — singolo sim', `
+    html += sect('Macro — singolo residente', `
       <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-bottom:8px">
         <select id="ctl-sim" style="background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.15);color:#eee;border-radius:6px;padding:5px 8px">${opts}</select>
         ${btn('ctl-evil', '😈 Rendi cattivo')}
         ${btn('ctl-good', '😇 Rendi buono')}
-        ${btn('ctl-give', '💰 +§1000')}
+        ${btn('ctl-give', '💰 +◉1000')}
       </div>
       <div>${LIFE_EVENTS.map(([t, l]) => btn('ctl-life', l, `data-ev="${t}"`)).join('')}</div>`);
     html += sect('Macro — mondo', `
       ${btn('ctl-all-evil', '😈 Tutti cattivi')}
       ${btn('ctl-all-good', '😇 Tutti buoni')}
-      ${btn('ctl-give-hh', '💰 +§5000 alla famiglia')}`);
+      ${btn('ctl-give-hh', '💰 +◉5000 alla famiglia')}`);
 
     root.innerHTML = html;
   }

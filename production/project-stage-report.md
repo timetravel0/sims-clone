@@ -8,7 +8,7 @@
 
 ## Executive Summary
 
-Sims Clone is a mature, actively-developed browser-based life simulation (Three.js +
+Mulis is a mature, actively-developed browser-based life simulation (Three.js +
 sql.js + Vite) with 124 well-organized source files across 10+ systems and a v1.0.0
 release already tagged. The code is the strongest artifact: career, health, relationships,
 household AI, food economy, and skill systems are all implemented and tested (32 Vitest

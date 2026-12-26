@@ -95,7 +95,7 @@ const candidates = new Set([
 const roots = [...candidates].filter(pid => isSafeProjectRoot(pid, listenerPids));
 
 if (roots.length === 0) {
-  console.log('Nessun processo attivo di sims-clone trovato.');
+  console.log('Nessun processo attivo di mulis trovato.');
   process.exit(0);
 }
 
@@ -123,5 +123,5 @@ if (occupied.length > 0) {
   console.error(`Porte ancora occupate: ${occupied.join(', ')}. I processi estranei al progetto non sono stati terminati.`);
   process.exitCode = 1;
 } else {
-  console.log(`Processi sims-clone arrestati. Porte ${PORTS.join(' e ')} libere.`);
+  console.log(`Processi mulis arrestati. Porte ${PORTS.join(' e ')} libere.`);
 }

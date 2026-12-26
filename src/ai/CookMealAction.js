@@ -6,7 +6,7 @@ import { pickRecipe }   from '../config/recipes.js';
 import { GameContext }  from '../core/GameContext.js';
 import cfg              from '../config/gameConfig.js';
 
-const MEAL_COST = 15; // § per meal — parity with the old fridge eat
+const MEAL_COST = 15; // ◉ per meal — parity with the old fridge eat
 // Hunger restored by meal quality tier.
 const QUALITY_HUNGER = { poor: 30, normal: 45, good: 55, excellent: 65 };
 // A completed meal never leaves the cook below this hunger — even a low-skill

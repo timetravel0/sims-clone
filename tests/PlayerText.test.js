@@ -1,4 +1,6 @@
-import { describe, it, expect } from 'vitest';
+import { readFileSync, readdirSync } from 'node:fs';
+import { describe, it, expect, afterEach, vi } from 'vitest';
+import { LocalStorageAdapter } from '../src/persistence/LocalStorageAdapter.js';
 import { actionText, clockText, money, signed, tidy, objectName } from '../src/ui/text.js';
 import { framingZoom, IsometricCamera } from '../src/world/IsometricCamera.js';
 import { isLocalPage } from '../src/utils/localPage.js';
@@ -28,7 +30,7 @@ describe('text the player reads', () => {
     expect(clockText(23.9999999)).toBe('23:59');
     expect(clockText(0)).toBe('00:00');
     expect(clockText(undefined)).toBe('00:00');
-    expect(money(19285.4)).toBe('§19,285');
+    expect(money(19285.4)).toBe('◉19,285');
     expect(signed(3.6)).toBe('+4');
     expect(signed(-2.2)).toBe('−2');
   });
@@ -74,5 +76,41 @@ describe('published pages', () => {
   it('only talk to the local companion when they are local', () => {
     expect(isLocalPage('127.0.0.1')).toBe(true);
     expect(isLocalPage('sims.example.dev')).toBe(false);
+  });
+});
+
+describe('our own names', () => {
+  it('ships no name, currency or slogan of another game', () => {
+    const root = new URL('..', import.meta.url).pathname;
+    const files = readdirSync(`${root}src`, { recursive: true }).map(f => `src/${f}`)
+      .concat('index.html', 'dashboard.html', 'admin.html', 'package.json', 'wrangler.jsonc')
+      .filter(f => /\.(js|css|html|jsonc?)$/.test(f));
+    const bad = [];
+    for (const f of files) readFileSync(root + f, 'utf8').split('\n').forEach((line, i) => {
+      if (/^\s*const (OLD_\w+|HANDLE_DB)\b/.test(line) || line.includes('saved.simoleons')) return;   // old saves
+      if (/the sims|sims[ _-]?clone|simoleon|plumbob|§/i.test(line)) bad.push(`${f}:${i + 1} ${line.trim()}`);
+    });
+    expect(bad).toEqual([]);
+  });
+});
+
+describe('saves made before the game was called Mulis', () => {
+  const store = (entries) => {
+    const data = { ...entries };
+    return new Proxy({
+      getItem: k => data[k] ?? null, setItem: (k, v) => { data[k] = String(v); }, removeItem: k => { delete data[k]; },
+      key: i => Object.keys(data)[i], get length() { return Object.keys(data).length; },
+    }, { ownKeys: () => Object.keys(data), getOwnPropertyDescriptor: () => ({ enumerable: true, configurable: true }) });
+  };
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('are found under the new name, and never replace a newer save', () => {
+    vi.stubGlobal('localStorage', store({
+      simsclone_save_v2_1: '{"householdName":"Old"}', simsclone_save_v2_2: '{"householdName":"Older"}',
+      mulis_save_v2_2: '{"householdName":"New"}',
+    }));
+    const adapter = new LocalStorageAdapter();
+    expect(adapter.readSlot(1).householdName).toBe('Old');
+    expect(adapter.readSlot(2).householdName).toBe('New');
   });
 });

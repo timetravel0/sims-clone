@@ -46,7 +46,7 @@ const CAT_STYLE = {
   mood_up    : { color: '#ffd54f', icon: '⭐' },
   mood_down  : { color: '#ef9a9a', icon: '💀' },
   emotion    : { color: '#ce93d8', icon: '✨' },
-  memory     : { color: '#80cbc4', icon: '📝' },
+  memory     : { color: '#f0c890', icon: '📝' },
   story      : { color: '#ffcc80', icon: '📖' },
 };
 
@@ -151,9 +151,9 @@ export class MemoryLog {
         right: 12px;
         width: 240px;
         max-height: 220px;
-        background: linear-gradient(180deg,#26385a 0%,#182643 55%,#111c33 100%);
-        border: 1px solid #55719f;
-        border-bottom-color: #0d1526;
+        background: linear-gradient(180deg,#3a2f3a 0%,#332933 55%,#2c232d 100%);
+        border: 1px solid #75606a;
+        border-bottom-color: #221a22;
         border-radius: 13px;
         z-index: 60;
         font-family: system-ui, sans-serif;
@@ -190,7 +190,7 @@ export class MemoryLog {
       .ml-exit  { opacity: 0; transform: translateX(-10px); }
       .ml-icon  { flex-shrink: 0; font-size: 12px; }
       .ml-text  { flex: 1; line-height: 1.35; }
-      .ml-time  { flex-shrink: 0; color: #8fa3c4; font-size: 9px; }
+      .ml-time  { flex-shrink: 0; color: #c4b1ab; font-size: 9px; }
     `;
     document.head.appendChild(s);
   }

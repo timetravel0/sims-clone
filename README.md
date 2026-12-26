@@ -1,6 +1,6 @@
-# Sims Clone
+# Mulis
 
-Browser-based isometric life simulation built with Three.js and vanilla ES modules.
+A little house life: a browser-based isometric life simulation built with Three.js and vanilla ES modules.
 
 - [Technical Reference](docs/TECHNICAL.md) · [Functional Guide](docs/FUNCTIONAL.md)
 - [Look, light and performance decisions](docs/architecture/adr-0011-materials-light-cutaway.md)
@@ -35,12 +35,15 @@ default `workers.dev` address. Access comes first, the deploy second. No custom 
 
 ### Steps, in order
 
+0. **Rename the repository** to `mulis`: GitHub → Settings → Repository name. The old
+   address keeps redirecting. Do it before connecting Cloudflare.
+
 `<subdomain>` is the account's own: Workers & Pages → Overview → *Your subdomain*.
 
 1. **Access first.** Dashboard → **Zero Trust → Access controls → Applications →
    Create new application → Self-hosted and private → Add public hostname**.
    If the domain is not in the list, **Switch to custom input**. Hostname:
-   `sims-clone.<subdomain>.workers.dev`, path empty.
+   `mulis.<subdomain>.workers.dev`, path empty.
    Policy: action **Allow**, include **Emails** → your address only. Save.
 
    *If the dashboard refuses the hostname because the Worker does not exist yet*, do
@@ -48,11 +51,11 @@ default `workers.dev` address. Access comes first, the deploy second. No custom 
    2–3 (the Worker then has no address), protect it from the Worker's **Access** tab →
    **Protect this Worker behind Access** → **All traffic**, and set `true` again.
 2. **Create the Worker.** [Workers & Pages](https://dash.cloudflare.com/?to=/:account/workers-and-pages) →
-   **Create application** → connect GitHub → `timetravel0/sims-clone`:
+   **Create application** → connect GitHub → `timetravel0/mulis`:
 
    | Field | Value |
    |---|---|
-   | Project name | `sims-clone` (must equal `name` in `wrangler.jsonc`) |
+   | Project name | `mulis` (must equal `name` in `wrangler.jsonc`) |
    | Production branch | `master` |
    | Build command | `npm run build` |
    | Deploy command | `npx wrangler deploy` |
@@ -60,10 +63,10 @@ default `workers.dev` address. Access comes first, the deploy second. No custom 
 
 3. **Deploy.**
 4. **Check that it is closed.** In a private window open
-   `https://sims-clone.<subdomain>.workers.dev/` and `/version.json`: both must land on
+   `https://mulis.<subdomain>.workers.dev/` and `/version.json`: both must land on
    the Access sign-in page. If the game appears, switch `workers.dev` off in the
    Worker's **Domains** tab and go back to step 1.
-5. **Check what is live.** Sign in and open `/version.json`: `version` must be `0.2.0`,
+5. **Check what is live.** Sign in and open `/version.json`: `version` must be `0.3.0`,
    `build` the commit you expect, both equal to the badge in the game's top-right
    corner. A merge is not a deploy; only this proves it.
 

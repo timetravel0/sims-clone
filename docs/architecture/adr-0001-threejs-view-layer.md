@@ -18,7 +18,7 @@ Retroactively documented from shipped v1.0.0 architecture.
 
 ## Summary
 
-The game renders an isometric Sims-style simulation in the browser. We use Three.js
+The game renders an isometric life simulation in the browser. We use Three.js
 strictly as a view layer over a plain-object simulation model, loaded through native
 ES module import maps with no runtime bundler (Vite is dev/build tooling only).
 

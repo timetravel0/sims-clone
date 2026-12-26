@@ -1,7 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
   // Must match the Worker's name in the dashboard, or Workers Builds fails.
-  "name": "sims-clone",
+  "name": "mulis",
   "compatibility_date": "2026-12-26",
 
   // Files only: no "main", so no code of ours runs on Cloudflare and there are

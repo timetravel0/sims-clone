@@ -1,6 +1,6 @@
 {
-  "name": "sims-clone",
-  "version": "0.2.0",
+  "name": "mulis",
+  "version": "0.3.0",
   "private": true,
   "type": "module",
   "scripts": {

@@ -3,20 +3,34 @@ import { PersistenceAdapter } from './PersistenceAdapter.js';
 /**
  * LocalStorageAdapter — default browser backend. The ONLY place that touches
  * window.localStorage. Replicates the previous SaveLoad behaviour exactly:
- * save blobs live under "simsclone_save_v2_<slot>".
+ * save blobs live under "mulis_save_v2_<slot>".
  *
  * Methods are synchronous (localStorage is sync) but return plain values, so
  * they are also `await`-compatible for code written against the async contract.
  */
-const SAVE_PREFIX   = 'simsclone_save_v2_';
-const EVENTS_PREFIX = 'simsclone_events_';
-const SNAP_PREFIX   = 'simsclone_snapshot_';
+const SAVE_PREFIX   = 'mulis_save_v2_';
+const EVENTS_PREFIX = 'mulis_events_';
+const SNAP_PREFIX   = 'mulis_snapshot_';
 const MAX_EVENTS    = 50000;
+/** Prefix before 0.3.0; saves found under it are copied to the new name. */
+const OLD_SAVE_PREFIX = 'simsclone_save_v2_';
 
 export class LocalStorageAdapter extends PersistenceAdapter {
   constructor(slots = 3) {
     super();
     this._slots = slots;
+    this._adoptOldSaves();
+  }
+
+  _adoptOldSaves() {
+    try {
+      const old = Object.keys(localStorage).filter(k => k.startsWith(OLD_SAVE_PREFIX));
+      for (const k of old) {
+        const name = SAVE_PREFIX + k.slice(OLD_SAVE_PREFIX.length);
+        if (localStorage.getItem(name) == null) localStorage.setItem(name, localStorage.getItem(k));
+        localStorage.removeItem(k);          // only reached once the copy exists
+      }
+    } catch { /* no storage, or no room: the old save stays where it is */ }
   }
 
   _key(slot) { return `${SAVE_PREFIX}${slot}`; }

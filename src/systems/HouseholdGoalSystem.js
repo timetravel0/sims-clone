@@ -35,7 +35,7 @@ export class HouseholdGoalSystem {
     this._resetAtDay = (this._game.clock?.day ?? 0) + 7;
     this._game.budgetSystem?.credit?.(500, 'household_goal_bonus');
     bus.emit('household:goalCompleted', this.progress);
-    bus.emit('story:entry', { text: 'La famiglia ha raggiunto il benessere condiviso! +§500', cat: 'family' });
+    bus.emit('story:entry', { text: 'La famiglia ha raggiunto il benessere condiviso! +◉500', cat: 'family' });
   }
 
   serialise() { return { days: this._days, status: this._status, resetAtDay: this._resetAtDay }; }

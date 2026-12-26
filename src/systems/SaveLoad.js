@@ -96,7 +96,7 @@ export class SaveLoad {
       bus.emit('load:failed', { slot, error: 'empty slot' });
       return false;
     }
-    try { sessionStorage.setItem('simsclone_pending_load', String(slot)); } catch { /* ignore */ }
+    try { sessionStorage.setItem('mulis_pending_load', String(slot)); } catch { /* ignore */ }
     location.reload();
     return true;
   }

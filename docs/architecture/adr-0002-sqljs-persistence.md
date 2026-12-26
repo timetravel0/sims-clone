@@ -63,7 +63,7 @@ implement a common `PersistenceAdapter` contract, so save/load code is backend-a
 - **Adapters implement a common `PersistenceAdapter` interface** — save/load logic never
   branches on backend.
 - **Layered, automatic fallback** chosen at boot by capability detection:
-  1. Node companion writes `.data/sims-clone.sqlite` (under `npm run app`)
+  1. Node companion writes `.data/mulis.sqlite` (under `npm run app`)
   2. OPFS / File System Access (browser, when available)
   3. In-memory (sql.js without durable backing)
   4. `LocalStorageAdapter` (if sql.js init fails entirely)

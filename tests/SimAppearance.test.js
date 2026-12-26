@@ -25,18 +25,18 @@ describe('Sim visual identity', () => {
     expect(sim._figure.scale.y).toBeCloseTo(STAGES.elder.height, 4);
     expect(sim._upper.rotation.x, 'elders stoop').toBeGreaterThan(0);
     expect(sim.mesh.getObjectByName('sim-figure')).toBe(sim._figure);
-    const plumbob = sim.mesh.getObjectByName('sim-selection-plumbob');
-    expect(plumbob.visible).toBe(false);
+    const lantern = sim.mesh.getObjectByName('selection-lantern');
+    expect(lantern.visible).toBe(false);
     sim.setSelected(true);
-    expect(plumbob.visible).toBe(true);
-    const markerY = plumbob.position.y;
+    expect(lantern.visible).toBe(true);
+    const markerY = lantern.position.y;
     sim._updateSelectionMarker(0.05);
-    expect(plumbob.position.y).not.toBe(markerY);
+    expect(lantern.position.y).not.toBe(markerY);
     sim.setSelected(false);
-    expect(plumbob.visible).toBe(false);
+    expect(lantern.visible).toBe(false);
     // The body casts a real shadow; markers floating around it never do.
     sim._figure.traverse(node => { if (node.isMesh) expect(node.castShadow).toBe(true); });
-    plumbob.traverse(node => { if (node.isMesh) expect(node.castShadow).toBe(false); });
+    lantern.traverse(node => { if (node.isMesh) expect(node.castShadow).toBe(false); });
 
     const saved = sim.serialise();
     expect(saved.gender).toBe('♀ Female');

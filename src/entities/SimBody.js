@@ -5,7 +5,7 @@
  *
  * 1. **Proportions.** The old figure was ~4 heads tall (head Ø 0.41 on a 1.64
  *    body), which is toy proportions, not human ones. The rig below is ~6 heads,
- *    the stylised-but-human ratio The Sims uses: legs ≈ 48% of height, hip to
+ *    a stylised-but-human ratio: legs ≈ 48% of height, hip to
  *    shoulder ≈ 28%, head + neck ≈ 24%.
  *
  * 2. **Life stages.** They used to differ only by a uniform scale — teen 0.88 vs
@@ -37,7 +37,7 @@ export const RIG = {
   legR: 0.078,
 };
 
-/** Label/plumbob height per stage is derived from the crown, not hand-tuned. */
+/** Label/lantern height per stage is derived from the crown, not hand-tuned. */
 export const LABEL_CLEARANCE = 0.26;
 
 /**

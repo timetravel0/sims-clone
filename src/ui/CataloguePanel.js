@@ -3,7 +3,7 @@
  * Full-screen overlay panel for buying furniture and building elements.
  *
  * Tabs:
- *   Furniture  — grid of cards from ObjectRegistry, each with name, icon, cost §
+ *   Furniture  — grid of cards from ObjectRegistry, each with name, icon, cost ◉
  *   Walls      — activates wall tool in BuildModeWalls
  *   Doors      — activates door tool in BuildModeWalls
  *   Eraser     — activates eraser tool
@@ -81,7 +81,7 @@ export class CataloguePanel {
           <div class="cat-card${affordable ? '' : ' unaffordable'}${flashing ? ' flash-red' : ''}" data-id="${item.id}">
             <div class="cat-icon">${item.icon ?? '📦'}</div>
             <div class="cat-name">${item.label ?? item.id}</div>
-            <div class="cat-cost ${affordable ? '' : 'cant-afford'}">§${CataloguePanel.priceOf(item).toLocaleString()}</div>
+            <div class="cat-cost ${affordable ? '' : 'cant-afford'}">◉${CataloguePanel.priceOf(item).toLocaleString()}</div>
           </div>`;
       }).join('')}</div>`;
     } else if (this._tab === 'walls') {
@@ -95,7 +95,7 @@ export class CataloguePanel {
     this._el.innerHTML = `
       <div class="cat-header">
         <span>🏠 Build Catalogue</span>
-        <span class="cat-funds">§${funds.toLocaleString()}</span>
+        <span class="cat-funds">◉${funds.toLocaleString()}</span>
         <button id="cat-close">✕</button>
       </div>
       <div class="cat-tabs">${tabBar}</div>
@@ -117,14 +117,14 @@ export class CataloguePanel {
       <div class="cat-tool-card${affordable ? '' : ' unaffordable'}" data-id="${item.id}">
         <div class="cat-icon large">${item.icon}</div>
         <div class="cat-name">${item.label}</div>
-        <div class="cat-cost ${affordable ? '' : 'cant-afford'}">${item.cost > 0 ? '§' + item.cost + '/segment' : 'Free'}</div>
+        <div class="cat-cost ${affordable ? '' : 'cant-afford'}">${item.cost > 0 ? '◉' + item.cost + '/segment' : 'Free'}</div>
         <button class="btn-activate">Activate Tool</button>
       </div>`;
   }
 
   _updateFundsBar() {
     const el = this._el?.querySelector('.cat-funds');
-    if (el) el.textContent = `§${budgetSystem.funds.toLocaleString()}`;
+    if (el) el.textContent = `◉${budgetSystem.funds.toLocaleString()}`;
     // Refresh affordability classes without full re-render
     this._el?.querySelectorAll('.cat-card').forEach(card => {
       const item = ObjectRegistry.get?.(card.dataset.id);

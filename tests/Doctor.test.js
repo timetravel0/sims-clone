@@ -76,14 +76,14 @@ describe('DoctorService', () => {
     expect(game._person.health.state).toBe('healthy');
   });
 
-  // Regression (2026-06-24 log): §18.9k of auto-medical drained the household to
-  // §5, then meals (§15) were unaffordable and Chiara starved with a reachable
+  // Regression (2026-06-24 log): ◉18.9k of auto-medical drained the household to
+  // ◉5, then meals (◉15) were unaffordable and Chiara starved with a reachable
   // fridge. Autonomous care must keep a food reserve clear.
   describe('autonomous spending keeps a food reserve', () => {
     function gameWith(funds, members = 2) {
       const g = makeGame({ funds });
       g.population.householdMembers = () => Array.from({ length: members }, (_, i) => ({ id: 'm' + i }));
-      g._person.health = { state: 'ill', illness: 'cold', severity: 0.3 }; // → cheap medicine §80
+      g._person.health = { state: 'ill', illness: 'cold', severity: 0.3 }; // → cheap medicine ◉80
       return g;
     }
     it('skips auto-care that would spend below the food reserve', () => {

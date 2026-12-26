@@ -146,7 +146,7 @@ export class AutonomousConstructionSystem {
 
     bus.emit('household:roomCreated', { reason, roomsBuilt: this._roomsBuilt, doorX, x0, x1, z0, z1 });
     bus.emit('story:entry', {
-      text: `La famiglia ha acquistato terreno e costruito una nuova stanza (${reason}). −§${LAND_COST}`,
+      text: `La famiglia ha acquistato terreno e costruito una nuova stanza (${reason}). −◉${LAND_COST}`,
       cat: 'family', category: 'family',
     });
     return true;

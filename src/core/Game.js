@@ -76,10 +76,10 @@ function creatorDefToSimDef(def) {
   const traits = {};
   for (const t of def.traits ?? []) Object.assign(traits, TRAIT_AXIS[t] ?? {});
   const palette = [0x3f8fc4, 0xc75b7a, 0x4f9d75, 0x8b6cc1, 0xd1873c, 0x5876a8];
-  const hash = [...String(def.name || 'Sim')].reduce((n, c) => ((n * 31) + c.charCodeAt(0)) >>> 0, 0);
+  const hash = [...String(def.name || 'Resident')].reduce((n, c) => ((n * 31) + c.charCodeAt(0)) >>> 0, 0);
   const color = palette[hash % palette.length];
   return {
-    name: def.name || 'Sim', color, traits, gender: def.gender ?? null,
+    name: def.name || 'Resident', color, traits, gender: def.gender ?? null,
     appearance: {
       skinTone: def.skintone ? parseInt(def.skintone.slice(1), 16) : 0xf1c27d,
       hairColor: def.hairColor ? parseInt(def.hairColor.slice(1), 16) : 0x3a2418,
@@ -131,9 +131,9 @@ export class Game {
     const anchorEl = document.getElementById('sim-creator');
 
     try {
-      const pending = sessionStorage.getItem('simsclone_pending_load');
+      const pending = sessionStorage.getItem('mulis_pending_load');
       if (pending !== null) {
-        sessionStorage.removeItem('simsclone_pending_load');
+        sessionStorage.removeItem('mulis_pending_load');
         const data = await sl.readSlot(+pending);
         if (data) { this._startFromSave(data); return; }
       }
@@ -233,11 +233,12 @@ export class Game {
       const name = s.slot === 0 ? '🔄 Auto-Save' : `Slot ${s.slot}`;
       const when = s.timestamp ? new Date(s.timestamp).toLocaleString() : '';
       return `<button class="sm-load" data-slot="${s.slot}">
-        <b>▶ ${name}</b> — ${s.householdName} · ${s.simCount} Sim${s.simCount !== 1 ? 's' : ''}
+        <b>▶ ${name}</b> — ${s.householdName} · ${s.simCount} Resident${s.simCount !== 1 ? 's' : ''}
         <span class="sm-when">${when}</span></button>`;
     }).join('');
     el.innerHTML = `<div class="sm-modal">
-      <h2>Sims Clone</h2>
+      <h2>Mulis</h2>
+      <p class="sm-tag">A little house life</p>
       <button id="sm-new">🆕 Nuova partita</button>
       <div class="sm-loads">${rows}</div>
     </div>`;
@@ -902,7 +903,7 @@ export class Game {
       q('bt-rooms')?.classList.toggle('active');
     });
     const fundsEl = q('bt-funds');
-    const hudFundsEl = q('hud-funds');   // always-visible § readout in the HUD bar
+    const hudFundsEl = q('hud-funds');   // always-visible ◉ readout in the HUD bar
     const renderFunds = v => {
       const text = money(v);
       if (fundsEl) fundsEl.textContent = text;
@@ -945,7 +946,7 @@ export class Game {
     });
     // Only right/bottom append without renumbering existing tiles (see World.expandLot).
     const dirs = [['right', '→ Est'], ['bottom', '↓ Sud']];
-    el.innerHTML = `<div style="font-weight:bold;margin-bottom:14px;color:#e94560">🏗️ Espandi lotto (§1500)</div>` +
+    el.innerHTML = `<div style="font-weight:bold;margin-bottom:14px;color:#e94560">🏗️ Espandi lotto (◉1500)</div>` +
       dirs.map(([d, label]) =>
         `<button data-dir="${d}" style="display:block;width:100%;margin:4px 0;padding:8px;background:rgba(255,255,255,0.08);border:1px solid rgba(255,255,255,0.15);color:#ddd;border-radius:6px;cursor:pointer">${label}</button>`
       ).join('') +

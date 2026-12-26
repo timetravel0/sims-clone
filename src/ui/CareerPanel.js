@@ -61,7 +61,7 @@ export class CareerPanel {
       return `
         <div class="cp-current">
           <div class="cp-career-name">${c.icon} ${c.label} — Level ${state.level} / ${c.levels}</div>
-          <div class="cp-meta">Daily salary: <b>§${sal.toLocaleString()}</b> &bull; Hours: ${ws}:00-${we}:00 &bull; Skill: ${c.skillRequired ?? 'none'}</div>
+          <div class="cp-meta">Daily salary: <b>◉${sal.toLocaleString()}</b> &bull; Hours: ${ws}:00-${we}:00 &bull; Skill: ${c.skillRequired ?? 'none'}</div>
           <div class="cp-perf-bar"><div class="cp-perf-fill" style="width:${perf}%"></div></div>
           <div class="cp-perf-label">Performance: ${perf}%</div>
           <div class="cp-perf-bar"><div class="cp-perf-fill" style="width:${stress}%;background:${stressColor}"></div></div>
@@ -79,7 +79,7 @@ export class CareerPanel {
         <div class="cp-card${active ? ' active' : ''}" data-career="${c.id}">
           <div class="cp-card-icon">${c.icon}</div>
           <div class="cp-card-name">${c.label}</div>
-          <div class="cp-card-sal">§${salMin.toLocaleString()}–§${salMax.toLocaleString()}/day</div>
+          <div class="cp-card-sal">◉${salMin.toLocaleString()}–◉${salMax.toLocaleString()}/day</div>
           <div class="cp-card-hours">${firstShift ? `${firstShift.start}:00-${firstShift.end}:00` : 'No shifts'}</div>
           ${active ? '<div class="cp-badge">Current</div>' : `<button class="cp-join-btn" data-career="${c.id}">${state?.careerId === 'unemployed' ? 'Join' : 'Switch'}</button>`}
         </div>`;
@@ -89,7 +89,7 @@ export class CareerPanel {
       <div class="cp-modal">
         <div class="cp-header">
           <span>💼 Career — ${sim.name}</span>
-          <span class="cp-funds">§${funds.toLocaleString()}</span>
+          <span class="cp-funds">◉${funds.toLocaleString()}</span>
           <button id="cp-close">✕</button>
         </div>
         <div class="cp-body">

@@ -1,7 +1,7 @@
 /**
  * BudgetSystem — Sprint 5
- * Manages household § (Simoleons) budget.
- * - Each household starts with §20,000.
+ * Manages the household budget in coins (◉).
+ * - Each household starts with ◉20,000.
  * - Furniture purchases deduct cost.
  * - Career salary payments (from CareerSystem) add income.
  * - Emits: budget:changed { prev, next, delta, reason }
@@ -51,7 +51,7 @@ export class BudgetSystem {
   }
 
   /**
-   * Attempt to debit § for a purchase.
+   * Attempt to debit ◉ for a purchase.
    * @returns {boolean} true if successful
    */
   debit(amount, reason = 'purchase', item = null) {

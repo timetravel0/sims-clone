@@ -200,7 +200,7 @@ function renderObjects(section, data) {
     const priceRow = document.createElement('div');
     priceRow.className = 'utility-row';
     const priceLabel = document.createElement('label');
-    priceLabel.textContent = '§ Prezzo';
+    priceLabel.textContent = '◉ Prezzo';
     const priceInp = document.createElement('input');
     priceInp.type = 'number'; priceInp.value = obj.price ?? 0; priceInp.step = 50; priceInp.min = 0; priceInp.max = 99999;
     priceInp.oninput = () => { setValue(['objects', id, 'price'], parseFloat(priceInp.value)); setStatus('Modificato — salva per applicare', ''); };

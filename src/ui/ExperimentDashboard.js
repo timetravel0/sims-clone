@@ -175,7 +175,7 @@ export class ExperimentDashboard {
         <div class="exp-metric"><b>${h.legacySocialEvents ?? 0}</b><span>legacy social rows</span></div>
       </div>
       <div class="exp-summary">Need mix: ${needs}</div>
-      <div class="exp-summary">Top crisis Sim: ${h.topNeedCrisisSim || '—'}</div>`;
+      <div class="exp-summary">Top crisis resident: ${h.topNeedCrisisSim || '—'}</div>`;
   }
 
   // ── Matrix ──────────────────────────────────────────────────────────────────
@@ -183,7 +183,7 @@ export class ExperimentDashboard {
   _matrixHTML() {
     const dyn = this._game.socialDynamics;
     const sims = this._peopleForMatrix();
-    if (sims.length === 0 || !dyn) return '<div class="exp-empty">No Sims.</div>';
+    if (sims.length === 0 || !dyn) return '<div class="exp-empty">No residents.</div>';
     let html = '<table class="exp-mtx"><tr><th></th>';
     for (const c of sims) html += `<th>${c.name[0]}</th>`;
     html += '</tr>';

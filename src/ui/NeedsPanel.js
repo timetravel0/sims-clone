@@ -3,7 +3,7 @@ import { NEED_KEYS } from '../entities/SimNeeds.js';
 const COLORS = {
   hunger:'#ef9a9a', energy:'#fff59d', bladder:'#80deea',
   hygiene:'#a5d6a7', social:'#ce93d8', fun:'#ffcc80',
-  comfort:'#f48fb1', room:'#90caf9', autonomy:'#80cbc4',
+  comfort:'#f48fb1', room:'#90caf9', autonomy:'#f0c890',
   status:'#b39ddb',
 };
 
@@ -23,11 +23,11 @@ export class NeedsPanel {
     }
   }
   setSimName(name) { document.getElementById('sim-name').textContent = name; }
-  setUnavailable(message = 'No Sim available') {
+  setUnavailable(message = 'No resident available') {
     this.setSimName(message);
     const identity = document.getElementById('sim-identity');
     if (identity) identity.textContent = '💼 At work';
-    this.setTraits('Select a Sim when they return home.');
+    this.setTraits('Select a resident when they return home.');
   }
   setIdentity(gender, stage) {
     const el = document.getElementById('sim-identity');

@@ -37,7 +37,7 @@ function syncCounterFromId(id) {
 }
 
 export class Sim {
-  constructor(scene, world, _bus, name = 'Sim', color = 0x4fc3f7, traits = {}, id = null, gender = null, appearance = {}) {
+  constructor(scene, world, _bus, name = 'Resident', color = 0x4fc3f7, traits = {}, id = null, gender = null, appearance = {}) {
     this._id       = null;
     this.id        = id ?? `sim_${++_idCounter}`;
     this.name      = name;
@@ -297,26 +297,23 @@ export class Sim {
 
   _buildSelectionMarker() {
     const marker = new THREE.Group();
-    marker.name = 'sim-selection-plumbob';
+    marker.name = 'selection-lantern';
     marker.visible = false;
-
-    const diamond = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.18, 0),
-      new THREE.MeshBasicMaterial({ color: 0x39ff71, depthTest: false }),
-    );
-    diamond.scale.y = 1.55;
-    diamond.renderOrder = 102;
-
-    const glow = new THREE.Mesh(
-      new THREE.OctahedronGeometry(0.235, 0),
-      new THREE.MeshBasicMaterial({
-        color: 0xa7ffbd, transparent: true, opacity: 0.22,
-        wireframe: true, depthTest: false,
-      }),
-    );
-    glow.scale.y = 1.55;
-    glow.renderOrder = 101;
-    marker.add(diamond, glow);
+    // A small lit lantern: warm glass with a dark outline, a small cap and a ring.
+    // The camera looks down on it, so the glass is wide and the metal stays small.
+    const part = (geometry, color, y, order, side = THREE.FrontSide) => {
+      const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color, side, depthTest: false, toneMapped: false }));
+      mesh.position.y = y;
+      mesh.renderOrder = order;
+      marker.add(mesh);
+      return mesh;
+    };
+    const FRAME = 0x33241f;
+    part(new THREE.SphereGeometry(0.225, 16, 12), FRAME, 0, 101, THREE.BackSide).scale.y = 1.16;
+    part(new THREE.SphereGeometry(0.18, 16, 12), 0xffa91f, 0, 102).scale.y = 1.18;
+    part(new THREE.SphereGeometry(0.095, 12, 10), 0xfff0b0, -0.02, 103).scale.y = 1.3;
+    part(new THREE.CylinderGeometry(0.05, 0.1, 0.09, 10), FRAME, 0.23, 104);
+    part(new THREE.TorusGeometry(0.06, 0.02, 6, 16), FRAME, 0.33, 104);
     return marker;
   }
 
@@ -378,7 +375,7 @@ export class Sim {
 
     const labelY = labelHeight(this.lifeStage);
     if (this._identityMarker) this._identityMarker.position.set(0, labelY, 0);
-    this._selectionMarkerBaseY = labelY + 0.42;
+    this._selectionMarkerBaseY = labelY + 0.46;
     if (this._selectionMarker) this._selectionMarker.position.set(0, this._selectionMarkerBaseY, 0);
     this._renderIdentityMarker();
   }
@@ -504,7 +501,7 @@ export class Sim {
   _updateSelectionMarker(dt) {
     if (!this._selectionMarker?.visible) return;
     this._selectionMarkerTime += Math.min(dt, 0.1);
-    this._selectionMarker.rotation.y += Math.min(dt, 0.1) * 1.8;
+    this._selectionMarker.rotation.z = Math.sin(this._selectionMarkerTime * 1.7) * 0.13;   // hangs and sways
     this._selectionMarker.position.y = this._selectionMarkerBaseY
       + Math.sin(this._selectionMarkerTime * 2.4) * 0.055;
   }
@@ -523,7 +520,7 @@ export class Sim {
     if (!this._limbs) return;
     const adt = Math.min(dt, 0.05);
 
-    // Face travel direction (figure yaw only — the plumbob/label/ring on
+    // Face travel direction (figure yaw only — the lantern/label/ring on
     // this.mesh must not rotate).
     let delta = this._heading - this._figure.rotation.y;
     delta = Math.atan2(Math.sin(delta), Math.cos(delta));

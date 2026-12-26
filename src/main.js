@@ -11,7 +11,7 @@ mountVersionBadge();
 
 // The app runs as a web app (served by Vite, opened in Chrome via `npm run app`).
 // Persistence is real SQLite through sql.js. Under `npm run app`, a local Node
-// companion writes the DB to .data/sims-clone.sqlite automatically; otherwise
+// companion writes the DB to .data/mulis.sqlite automatically; otherwise
 // SqlJsAdapter falls back to OPFS / File System Access / memory as available.
 async function resolvePersistenceAdapter() {
   if (window.__SIMS_PERSISTENCE_ADAPTER__) return window.__SIMS_PERSISTENCE_ADAPTER__;

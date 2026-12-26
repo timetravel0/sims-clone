@@ -38,7 +38,7 @@ export class GodPanel {
   _render() {
     this._el.innerHTML = `
       <h3>God Mode</h3>
-      <div class="god-target" id="god-target">Sim</div>
+      <div class="god-target" id="god-target">Resident</div>
       <label>Intent</label>
       <select id="god-intent">${INTENTS.map(([v, l]) => `<option value="${v}">${l}</option>`).join('')}</select>
       <div class="god-row">

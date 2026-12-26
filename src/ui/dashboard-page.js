@@ -99,7 +99,7 @@ function renderOverview(g) {
       ${card(m.strongestBond, 'strongest bond')}
       ${card(m.highestResentment, 'highest resentment')}
     </div>
-    <h2>Per-Sim activity</h2>
+    <h2>Activity by resident</h2>
     ${renderSummaryBySim(g)}`;
 }
 
@@ -118,7 +118,7 @@ function renderHealth(g) {
     <h2>Simulation health</h2>
     <div class="grid cards">
       ${card(h.needCrises ?? 0, 'need crises')}
-      ${card(h.topNeedCrisisSim || '—', 'top crisis Sim')}
+      ${card(h.topNeedCrisisSim || '—', 'top crisis resident')}
       ${card(h.activeVisitors ?? 0, 'active visitors')}
       ${card(h.stuckVisitors ?? 0, 'stuck visitors')}
       ${card(h.offLotTransitions ?? 0, 'off-lot transitions')}
@@ -168,7 +168,7 @@ function renderSummaryBySim(g) {
   try { s = g.experimentLogger?.summaryBySim?.() ?? {}; } catch {}
   const rows = Object.values(s);
   if (rows.length === 0) return '<div class="muted">No interactions logged yet.</div>';
-  return `<table><thead><tr><th>Sim</th><th>Initiated</th><th>Accepted</th><th>Positive</th><th>Negative</th><th>Top motive</th></tr></thead><tbody>${
+  return `<table><thead><tr><th>Resident</th><th>Initiated</th><th>Accepted</th><th>Positive</th><th>Negative</th><th>Top motive</th></tr></thead><tbody>${
     rows.map(r => {
       const topMotive = Object.entries(r.motives ?? {}).sort((a, b) => b[1] - a[1])[0]?.[0] ?? '—';
       return `<tr><td>${esc(r.name ?? r.simId)}</td><td>${r.total}</td><td>${pctRate(r.acceptanceRate)}</td>
@@ -180,16 +180,16 @@ const pctRate = v => `${Math.round((v ?? 0) * 100)}%`;
 
 function renderSims(g) {
   const sims = g.sims ?? [];
-  if (sims.length === 0) return '<div class="empty">No Sims.</div>';
-  return `<h2>Sims (${sims.length})</h2>
+  if (sims.length === 0) return '<div class="empty">No residents.</div>';
+  return `<h2>Residents (${sims.length})</h2>
   <table><thead><tr>
-    <th>Name</th><th>Stage</th><th>Career</th><th>§</th><th>Mood</th><th>Lowest needs</th><th>Active goal</th><th>Emotion</th><th>Mem</th><th>Health</th>
+    <th>Name</th><th>Stage</th><th>Career</th><th>◉</th><th>Mood</th><th>Lowest needs</th><th>Active goal</th><th>Emotion</th><th>Mem</th><th>Health</th>
   </tr></thead><tbody>${
     sims.map(sim => {
       const { age, career } = info(g, sim);
       const needs = lowestNeeds(sim).map(([k, v]) =>
         `<div class="dimrow" style="grid-template-columns:54px 1fr 26px;margin:0"><span class="k">${k}</span>
-          <span class="bar"><i style="width:${Math.round(v)}%;background:${v < 25 ? '#ef9a9a' : '#80cbc4'}"></i></span>
+          <span class="bar"><i style="width:${Math.round(v)}%;background:${v < 25 ? '#ef9a9a' : '#f0c890'}"></i></span>
           <span class="v">${Math.round(v)}</span></div>`).join('');
       const goal = sim.brain?.goalSystem?.activeGoals?.()[0];
       const emo = sim.brain?.emotions?.tier ?? sim._moodLabel ?? '—';
@@ -200,7 +200,7 @@ function renderSims(g) {
         <td><b>${esc(sim.name)}</b></td>
         <td>${esc(age?.stage?.label ?? '—')} <span class="muted">${age ? Math.round(age.ageYears) : ''}</span></td>
         <td>${esc(career?.career?.label ?? '—')} <span class="muted">Lv${career?.level ?? 0}</span>${atWork}</td>
-        <td>${career ? Math.floor(career.simoleons) : 0}</td>
+        <td>${career ? Math.floor(career.earnings) : 0}</td>
         <td>${esc(sim._moodLabel ?? '—')}</td>
         <td><div class="needbars">${needs}</div></td>
         <td>${goal ? esc(goal.label) : '<span class="muted">—</span>'}</td>
@@ -313,9 +313,9 @@ function renderEvents(g) {
 
 function renderAI(g) {
   const sim = g.selectedSim ?? g.sims?.[0];
-  if (!sim) return '<div class="empty">No Sim selected. Click a Sim in the game.</div>';
+  if (!sim) return '<div class="empty">No resident selected. Click one in the game.</div>';
   const brain = sim.brain;
-  if (!brain) return '<div class="empty">No brain attached to selected Sim.</div>';
+  if (!brain) return '<div class="empty">No brain attached to selected resident.</div>';
 
   let html = `<h2>AI Debug — ${esc(sim.name ?? sim.id)}</h2>`;
   html += `<div class="two-col">`;

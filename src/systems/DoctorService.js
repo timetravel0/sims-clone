@@ -20,8 +20,8 @@ export { TREATMENTS };
 const AUTO_SEVERITY  = 0.45;  // autonomous care kicks in at/above this severity
 const ARRIVAL_TICKS  = 30;    // delay between booking and the doctor arriving
 // Survival reserve: autonomous care must never spend the household into starvation
-// (the §18.9k medical drain that killed Chiara/Daniele in the 2026-06-24 log).
-const MEAL_COST              = 15; // ponytail: § per meal — parity with CookMealAction's const
+// (the ◉18.9k medical drain that killed Chiara/Daniele in the 2026-06-24 log).
+const MEAL_COST              = 15; // ponytail: ◉ per meal — parity with CookMealAction's const
 const RESERVE_MEALS_PER_MEMBER = 6; // ~3 meals/day × 2 days kept clear of auto-medical spend
 
 export class DoctorService {
@@ -72,7 +72,7 @@ export class DoctorService {
     return treatment.id;
   }
 
-  /** § kept clear of autonomous medical spend so the household can always eat. */
+  /** ◉ kept clear of autonomous medical spend so the household can always eat. */
   _foodReserve() {
     const members = (this._game.population?.householdMembers?.() ?? []).length;
     return MEAL_COST * Math.max(1, members) * RESERVE_MEALS_PER_MEMBER;
@@ -123,7 +123,7 @@ export class DoctorService {
     });
     bus.emit('story:entry', {
       simId: personId,
-      text: `${person.name} è stato curato (${treatment.label}, −§${treatment.cost})${treatment.resolves ? ' ed è guarito.' : '.'}`,
+      text: `${person.name} è stato curato (${treatment.label}, −◉${treatment.cost})${treatment.resolves ? ' ed è guarito.' : '.'}`,
       cat: 'positive', category: 'positive',
     });
   }

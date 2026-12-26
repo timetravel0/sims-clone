@@ -58,7 +58,7 @@ export class RelationshipGraphUI {
   _render() {
     if (!this._el) return;
     const sims = this._game.sims ?? [];
-    if (!sims.length) { this._el.innerHTML = '<p style="color:#aaa;padding:12px">No Sims loaded.</p>'; return; }
+    if (!sims.length) { this._el.innerHTML = '<p style="color:#aaa;padding:12px">No residents loaded.</p>'; return; }
 
     const cx = W / 2, cy = H / 2;
     const positions = sims.map((sim, i) => {

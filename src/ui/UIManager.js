@@ -40,7 +40,7 @@ export class UIManager {
       this._moodRing.setSelected(sim.id);
     });
     bus.on('sim:selectionCleared', () => {
-      this._panel.setUnavailable('No Sim at home');
+      this._panel.setUnavailable('No resident at home');
       this._moodRing.setSelected(null);
     });
 

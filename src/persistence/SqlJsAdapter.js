@@ -16,7 +16,9 @@ import { isLocalPage } from '../utils/localPage.js';
  * File System Access API can switch the same in-memory DB to a user-selected
  * visible .sqlite file.
  */
-const DB_FILE = 'sims-clone.sqlite';
+const DB_FILE = 'mulis.sqlite';
+/** Name before 0.3.0. Read once when the new file does not exist; never written or deleted. */
+const OLD_DB_FILE = 'sims-clone.sqlite';
 // Throttled flush window. Each flush serializes the WHOLE DB and rewrites the
 // OPFS/file. Slot saves still flush immediately (durability); only the hot,
 // best-effort event/snapshot log uses this window, so a longer one slashes
@@ -28,6 +30,7 @@ const FLUSH_MS = 30000;
 const EVENT_LOG_CAP = 20000;
 const REL_SNAPSHOT_CAP = 20000;
 const PRUNE_EVERY = 2000;   // run retention every N appended events
+// Never shown. Kept: a new name would forget the file the player had picked.
 const HANDLE_DB = 'sims-clone-file-handles';
 const HANDLE_STORE = 'handles';
 const SQLITE_HANDLE_KEY = 'sqlite-file';
@@ -119,7 +122,7 @@ export class SqlJsAdapter extends PersistenceAdapter {
     if (restored) return this;
     if (SqlJsAdapter.opfsAvailable()) {
       this._dir = await navigator.storage.getDirectory();
-      const bytes = await this._readFile();
+      const bytes = await this._readFile() ?? await this._readFile(OLD_DB_FILE);
       this._db = bytes ? new SQL.Database(bytes) : new SQL.Database();
       this.backend = 'sql.js-opfs';
     } else {
@@ -138,7 +141,7 @@ export class SqlJsAdapter extends PersistenceAdapter {
   async chooseFilesystemFile() {
     if (!SqlJsAdapter.fileAccessAvailable()) throw new Error('File System Access API unavailable');
     const [handle] = await window.showOpenFilePicker({
-      id: 'sims-clone-sqlite-open',
+      id: 'mulis-sqlite-open',
       multiple: false,
       types: [{ description: 'SQLite database', accept: { 'application/x-sqlite3': ['.sqlite', '.db'] } }],
     });
@@ -151,7 +154,7 @@ export class SqlJsAdapter extends PersistenceAdapter {
   async saveAsFilesystemFile() {
     if (!SqlJsAdapter.fileAccessAvailable()) throw new Error('File System Access API unavailable');
     const handle = await window.showSaveFilePicker({
-      id: 'sims-clone-sqlite-save',
+      id: 'mulis-sqlite-save',
       suggestedName: this._fileName,
       types: [{ description: 'SQLite database', accept: { 'application/x-sqlite3': ['.sqlite', '.db'] } }],
     });
@@ -365,9 +368,9 @@ export class SqlJsAdapter extends PersistenceAdapter {
     return out;
   }
 
-  async _readFile() {
+  async _readFile(name = this._fileName) {
     try {
-      const fh = await this._dir.getFileHandle(this._fileName);
+      const fh = await this._dir.getFileHandle(name);
       const buf = await (await fh.getFile()).arrayBuffer();
       return buf.byteLength ? new Uint8Array(buf) : null;
     } catch { return null; }   // file does not exist yet
@@ -392,7 +395,7 @@ export class SqlJsAdapter extends PersistenceAdapter {
       const bytes = resp.status === 204 ? null : new Uint8Array(await resp.arrayBuffer());
       this._db = bytes?.byteLength ? new SQL.Database(bytes) : new SQL.Database();
       this._serverUrl = url;
-      this._serverFilePath = info.path ?? 'sims-clone.sqlite';
+      this._serverFilePath = info.path ?? DB_FILE;
       this.backend = 'sql.js-filesystem-server';
       this._initSchema();
       await this._flush();

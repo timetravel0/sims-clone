@@ -13,12 +13,12 @@
 import { isLocalPage } from '../utils/localPage.js';
 import { bus } from '../core/EventBus.js';
 
-const STORAGE_KEY  = 'sims-session-log';
+const STORAGE_KEY  = 'mulis-session-log';
 // sessionStorage marker: present for the life of a browser session, wiped when the
 // browser/tab closes. Absent ⇒ a fresh app launch (new `npm run app`); present ⇒ an
 // in-app reload. Used to decide whether to wipe the persisted log (new game) or resume
 // it (same game). See constructor.
-const LAUNCH_KEY   = 'sims-session-launch';
+const LAUNCH_KEY   = 'mulis-session-launch';
 const MAX_EVENTS   = 3000;
 const SNAPSHOT_INTERVAL = 60; // game-ticks between need snapshots
 // Per-game on-disk log via the desktop launcher's persistence server (launch.mjs).
@@ -146,17 +146,17 @@ export class SessionLogger {
       `Deaths: ${deaths.length}${deaths.map(d => ` (${d.p.personName ?? d.p.simName}, cause: ${d.p.cause})`).join('')}`,
       `Starvation cycles logged: ${starves.length}`,
       `Eat aborted: ${aborts.length}${aborts.length ? ' — reasons: ' + [...new Set(aborts.map(a => a.p.reason))].join(', ') : ''}`,
-      `Budget insufficient: ${insuff.length}${insuff.length ? ` (needed: §${insuff.map(i=>i.p.needed).join(', §')})` : ''}`,
+      `Budget insufficient: ${insuff.length}${insuff.length ? ` (needed: ◉${insuff.map(i=>i.p.needed).join(', ◉')})` : ''}`,
       `Need snapshots: ${snap.length}`,
     ];
 
     if (starves.length) {
       const last = starves[starves.length - 1];
-      lines.push(`Last starvation: ${last.p.simName} — cycle ${last.p.cycles}/${last.p.maxCycles}, hunger=${last.p.hunger?.toFixed(1)}, budget=§${last.p.budget}`);
+      lines.push(`Last starvation: ${last.p.simName} — cycle ${last.p.cycles}/${last.p.maxCycles}, hunger=${last.p.hunger?.toFixed(1)}, budget=◉${last.p.budget}`);
     }
     if (aborts.length) {
       const last = aborts[aborts.length - 1];
-      lines.push(`Last eat abort: ${last.p.simName} — ${last.p.reason}, hunger=${last.p.hunger?.toFixed(1)}, budget=§${last.p.budget}`);
+      lines.push(`Last eat abort: ${last.p.simName} — ${last.p.reason}, hunger=${last.p.hunger?.toFixed(1)}, budget=◉${last.p.budget}`);
     }
 
     return lines.join('\n');

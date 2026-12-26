@@ -112,7 +112,7 @@ export class LifecycleNotifier {
     bus.on('career:promoted', ({ sim, career, oldLevel, newLevel, salary }) => {
       if (!isHH(sim)) return;
       this._enqueue(
-        `🏆 <b>${sim.name}</b> promoted to <b>${career} Lv.${newLevel}</b> — §${salary}/shift`,
+        `🏆 <b>${sim.name}</b> promoted to <b>${career} Lv.${newLevel}</b> — ◉${salary}/shift`,
         CAT_CLASS.promote
       );
     });

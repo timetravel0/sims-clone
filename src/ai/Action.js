@@ -3,7 +3,7 @@ import { Logger }       from '../utils/Logger.js';
 import { bus }          from '../core/EventBus.js';
 import { budgetSystem } from '../systems/BudgetSystem.js';
 
-const MEAL_COST = 15; // § per pasto — qualunque oggetto che ripristina hunger
+const MEAL_COST = 15; // ◉ per pasto — qualunque oggetto che ripristina hunger
 
 /**
  * Finds the shortest currently reachable free tile around a target. Planning

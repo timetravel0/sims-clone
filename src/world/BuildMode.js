@@ -98,7 +98,7 @@ export class BuildMode {
       // handling. World.placeFurniture() itself stays free of budget concerns
       // since it's also used to lay out the starter home's default furniture.
       if (price > 0 && !budgetSystem.debit(price, 'furniture', { id: this._selected.id })) {
-        Logger.warn(`[Build] Cannot afford ${this._selected.id} (§${price})`);
+        Logger.warn(`[Build] Cannot afford ${this._selected.id} (◉${price})`);
         return;
       }
       const ok = this._world.placeFurniture({ ...this._selected, gx, gz, rot: this._rot });

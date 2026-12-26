@@ -21,8 +21,8 @@ import { bus }     from '../core/EventBus.js';
 import { budgetSystem } from '../systems/BudgetSystem.js';
 import { ObjectRegistry } from '../systems/ObjectRegistry.js';
 
-const WALL_COST = 250;   // § per wall segment
-const DOOR_COST = 500;   // § per door
+const WALL_COST = 250;   // ◉ per wall segment
+const DOOR_COST = 500;   // ◉ per door
 
 const GHOST_WALL_COLOR = 0x88aaff;
 const GHOST_DOOR_COLOR = 0xffcc44;

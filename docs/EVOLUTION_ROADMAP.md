@@ -2,7 +2,7 @@
 
 ## Executive judgement
 
-The project is no longer a small Sims-like prototype. It now has enough systems to become a real autonomous life simulation: browser runtime, browser-equivalent headless runtime, SQLite persistence, social dynamics, memory, careers, health, population, visitors, off-lot behaviour, build tools, autonomous buying, crafting and experimental logging.
+The project is no longer a small life-sim prototype. It now has enough systems to become a real autonomous life simulation: browser runtime, browser-equivalent headless runtime, SQLite persistence, social dynamics, memory, careers, health, population, visitors, off-lot behaviour, build tools, autonomous buying, crafting and experimental logging.
 
 The risk is now architectural, not creative. Adding more features without first creating stronger domain boundaries will make the simulation unpredictable and hard to debug. The next evolution must be organised around a few domain engines: world/layout, objects/catalogue, food, family/population, work, health, camera/input and telemetry.
 
@@ -785,10 +785,10 @@ Sim becomes ill
 ### Treatment examples
 
 ```text
-basic consultation       §120   mild illness, diagnosis
-medicine                 §80    cold/flu/fatigue
-urgent care              §450   injury/food poisoning/severe illness
-home doctor visit        §700   no travel, faster recovery
+basic consultation       ◉120   mild illness, diagnosis
+medicine                 ◉80    cold/flu/fatigue
+urgent care              ◉450   injury/food poisoning/severe illness
+home doctor visit        ◉700   no travel, faster recovery
 ```
 
 ### Acceptance criteria
@@ -959,7 +959,7 @@ Deferred to Milestone 12 (food↔health↔doctor integration): ingredient invent
 **Completed 2026-06-23**
 
 Delivered:
-- `AutonomousConstructionSystem` (`src/systems/AutonomousConstructionSystem.js`): on each day-change the household checks a functional reason (currently: beds insufficient for household, `sims > beds*2`) and, gated by a funds reserve (§5000), land cost (§2500), a 2-day cooldown and a hard cap (3 rooms), buys land and builds a bedroom. Every build emits a logged reason (`household:roomCreated` + story entry) — no reasonless growth.
+- `AutonomousConstructionSystem` (`src/systems/AutonomousConstructionSystem.js`): on each day-change the household checks a functional reason (currently: beds insufficient for household, `sims > beds*2`) and, gated by a funds reserve (◉5000), land cost (◉2500), a 2-day cooldown and a hard cap (3 rooms), buys land and builds a bedroom. Every build emits a logged reason (`household:roomCreated` + story entry) — no reasonless growth.
 - Construction is staged: `World.expandLot('bottom')` grows the grid (only `right`/`bottom` allowed — they append without renumbering existing tiles) → the new patch is enclosed with `WallManager` edge-walls leaving one door → a bed is placed at the room centre.
 - `World` now tracks wall meshes by key (adds new border walls, removes opened ones on expansion) and logs expansions (`serialiseExpansions`/`restoreExpansions`), replayed on load so the grown lot + walls + furniture survive save/load.
 - `RoomDetector` flood-fill now stops at doors as well as walls, so a doored room is its own room (the intuitive notion) rather than merging with the area beyond the door. Default lot detection is unchanged.
@@ -974,7 +974,7 @@ Deferred (later stages of M6): multiple expansion shapes, bathroom/privacy trigg
 **Completed 2026-06-23**
 
 Delivered:
-- `src/config/familyRules.js`: explicit `FAMILY_RULES` (maxHouseholdSize 6, maxChildrenPerCouple 3, maxDependentChildren 4, birthFundsThreshold §3000, minRomanceForChild 45) and an `EDUCATION` ladder (none/highschool/college/university).
+- `src/config/familyRules.js`: explicit `FAMILY_RULES` (maxHouseholdSize 6, maxChildrenPerCouple 3, maxDependentChildren 4, birthFundsThreshold ◉3000, minRomanceForChild 45) and an `EDUCATION` ladder (none/highschool/college/university).
 - Gated autonomous births: `PopulationSystem._birthBlockedReason` enforces household size, per-couple child limit, dependent-children cap, financial readiness, relationship stability (romance ≥ 45) and parent health, plus bed capacity (2 sims/bed). Replaces the bare `MAX_HOUSEHOLD` check. Headless: births dropped from ~6/4000-ticks (uncontrolled) to 1 (gated).
 - Structured household seeding: `PopulationSystem.seedHouseholdStructure()` makes the first two adults spouses (with a romance seed), the third a sibling of the first (shared `familyId`), and assigns varied education. Gap-filling only — never overwrites loaded/custom partners, family links or education. Parent/child come from births; ex/rivals from external `relationshipSeeds` (e.g. Vic's rivalry).
 - Education → career: `CareerSystem._setCareer` starts higher-educated Sims at a higher level (`1 + max(0, education-1)`) and grants a starting skill bump in the career's required fields. **Unlocks the WP2-deferred education link.**
@@ -1008,10 +1008,10 @@ Deferred (richer M10): explicit `roomId`/`lotId`/`sinceTick`/`untilTick` fields,
 **Completed 2026-06-23**
 
 Delivered:
-- `src/config/treatments.js`: `TREATMENTS` (consultation §120 / medicine §80 / urgent care §450 / home visit §700) with `pickTreatment(illness, severity, funds)` that routes severe/trauma → urgent care, mild common → medicine, else consultation, gated by affordability.
+- `src/config/treatments.js`: `TREATMENTS` (consultation ◉120 / medicine ◉80 / urgent care ◉450 / home visit ◉700) with `pickTreatment(illness, severity, funds)` that routes severe/trauma → urgent care, mild common → medicine, else consultation, gated by affordability.
 - `src/systems/DoctorService.js`: illness is now actionable. Manual `book(personId, treatmentId?)` (player) and autonomous booking — when a household Sim becomes ill at severity ≥ 0.45 and can afford care (listens to `health:stateChanged`). A booking models a visit as a short arrival delay; on `update()` the fee is debited and `HealthSystem.treat()` resolves the illness or reduces severity. Emits `health:treatmentBooked` / `health:treated` + story entries.
 - `HealthSystem.treat(personId, {resolve, drop})` applies the cure (recover or severity drop).
-- UI: `LifeCyclePanel` shows a 🩺 "Chiama il dottore (treatment − §cost)" button when the selected Sim is ill, and "visita in arrivo…" while pending.
+- UI: `LifeCyclePanel` shows a 🩺 "Chiama il dottore (treatment − ◉cost)" button when the selected Sim is ill, and "visita in arrivo…" while pending.
 - Metrics: `health:treated` watched; `ExperimentLogger` health rows now carry `treatmentId`/`cost`/`resolved`; summary adds `treatments` and `treatmentSpend`. Validated headless: treatments occur, fees debited, illnesses resolved.
 - `tests/Doctor.test.js` (9 tests): treatment selection, booking, funds gate, delayed resolve (fee + cure), immediate `treatNow`, autonomous booking on illness.
 

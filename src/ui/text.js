@@ -56,7 +56,7 @@ export function clockText(hour) {
 }
 
 /** The game's currency, everywhere. */
-export function money(v) { return `§${Math.round(Number(v) || 0).toLocaleString('en-US')}`; }
+export function money(v) { return `◉${Math.round(Number(v) || 0).toLocaleString('en-US')}`; }
 
 /** Signed whole number: "+3", "−2". */
 export function signed(v) {

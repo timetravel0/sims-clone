@@ -82,13 +82,13 @@
 }
 .log-entry { display:flex; align-items:flex-start; gap:6px; font-size:10px; }
 .log-dot   { flex-shrink:0; width:6px; height:6px; border-radius:50%; margin-top:3px; }
-.log-time  { color:#8fa3c4; min-width:40px; flex-shrink:0; }
+.log-time  { color:#c4b1ab; min-width:40px; flex-shrink:0; }
 .log-text  { color:#bbb; line-height:1.4; }
 .cat-drama    .log-text { color:#ef9a9a; }
 .cat-positive .log-text { color:#a5d6a7; }
 .cat-mood     .log-text { color:#ffd54f; }
 .cat-gossip   .log-text { color:#ce93d8; }
-.cat-action   .log-text { color:#80cbc4; }
+.cat-action   .log-text { color:#f0c890; }
 .cat-need     .log-text { color:#ffcc80; }
 
 /* ── Relations panel ─────────────────────────────────────── */
@@ -123,10 +123,10 @@
   font-size:11px; display:flex; align-items:center; gap:5px; transition:background .15s;
 }
 .catalog-item:hover  { background:rgba(255,255,255,0.14); }
-.catalog-item.active { border-color:#01696f; color:#fff; }
+.catalog-item.active { border-color:#a8502f; color:#fff; }
 .ci-swatch { display:inline-block; width:9px; height:9px; border-radius:2px; flex-shrink:0; }
 .ci-social { font-size:9px; color:#ffd54f; margin-left:2px; }
-.ci-skill  { font-size:9px; color:#80cbc4; margin-left:4px; text-transform:capitalize; }
+.ci-skill  { font-size:9px; color:#f0c890; margin-left:4px; text-transform:capitalize; }
 
 /* ── God panel ───────────────────────────────────────────── */
 #god-panel {
@@ -200,8 +200,8 @@
 .lc-career-row  { display:flex; align-items:center; justify-content:space-between; margin-bottom:6px; }
 .lc-career-name { color:#ffd580; font-weight:600; }
 .lc-career-lvl  { color:#888; font-size:11px; }
-.lc-simoleons   { color:#a5d6a7; font-size:11px; }
-.lc-at-work     { font-size:10px; color:#80cbc4; margin-bottom:8px; }
+.lc-earnings   { color:#a5d6a7; font-size:11px; }
+.lc-at-work     { font-size:10px; color:#f0c890; margin-bottom:8px; }
 .lc-skills      { margin-bottom:10px; }
 .lc-skill-row   { display:flex; align-items:center; gap:6px; margin-bottom:4px; }
 .lc-skill-lbl   { color:#777; font-size:10px; width:68px; text-align:right; }
@@ -280,7 +280,7 @@
 }
 #save-slot-panel .ss-header { padding:12px 16px; margin:0;
   border-bottom:1px solid rgba(255,255,255,0.08); }
-.ss-tab.active { background:#01696f; color:#fff; border-color:#01696f; }
+.ss-tab.active { background:#a8502f; color:#fff; border-color:#a8502f; }
 .ss-body { padding:12px 16px; display:flex; flex-direction:column; gap:8px; }
 .ss-card {
   border:1px solid rgba(255,255,255,0.08); border-radius:8px;
@@ -297,46 +297,44 @@
   display:flex;
   flex-direction:column;
   gap:8px;
-  background:rgba(1,105,111,0.08);
+  background:rgba(168,80,47,0.08);
   color:#9a9a96;
   font-size:11px;
 }
-.ss-storage b { color:#80cbc4; }
+.ss-storage b { color:#f0c890; }
 
 /* ═══════════════════════════════════════════════════════════════════════
-   The Sims-style HUD theme — layered overrides (cascade wins over the
-   defaults above; selectors intentionally identical). Layout: portraits
-   bottom-left, needs panel bottom-right in a 2-column grid, bevelled navy
-   panel skin shared across every floating panel.
+HUD theme: flat plum panels, cream text, amber for whatever is lit.
+   Layered over the defaults above; the selectors repeat on purpose.
    ═══════════════════════════════════════════════════════════════════════ */
 
 #needs-panel, #story-panel, #rel-panel, #god-panel, #graph-panel,
 #skill-panel, #lifecycle-panel, #build-panel, #experiment-panel {
-  background:linear-gradient(180deg,#26385a 0%,#182643 55%,#111c33 100%);
-  border:1px solid #55719f; border-bottom-color:#0d1526;
-  border-radius:13px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.14), 0 6px 20px rgba(0,0,0,.5);
+  background:#332933;
+  border:0; border-top:3px solid #f2a93b;
+  border-radius:6px 6px 18px 18px;
+  box-shadow:0 8px 22px rgba(20,10,16,.42);
   backdrop-filter:none;
 }
 
-/* Needs panel — bottom-right, Sims control-panel look. */
+/* Needs panel — bottom-right. */
 #needs-panel {
   top:auto; right:12px; bottom:78px;
   width:315px; padding:12px 16px 10px;
 }
 #needs-panel h3 { font-size:14px; color:#fff; letter-spacing:.05em; }
 #sim-mood   { font-size:14px; }
-#sim-traits { color:#8fa3c4; }
+#sim-traits { color:#c4b1ab; }
 #needs-bars {
   display:grid; grid-template-columns:1fr 1fr; column-gap:16px; row-gap:2px;
 }
 .need-row  { margin-bottom:3px; }
-.need-label { color:#aebfda; font-size:10px; width:52px; }
+.need-label { color:#dccbc0; font-size:10px; width:52px; }
 .need-bar-bg {
   height:9px; border-radius:5px;
-  background:rgba(4,8,16,.7);
+  background:rgba(20,12,16,.6);
   box-shadow:inset 0 1px 3px rgba(0,0,0,.7);
-  border:1px solid rgba(120,150,200,.22);
+  border:1px solid rgba(214,180,160,.22);
 }
 .need-bar-fill { border-radius:4px; box-shadow:inset 0 1px 0 rgba(255,255,255,.35); }
 
@@ -347,9 +345,9 @@
   flex-direction:row; z-index:60;
 }
 .sim-portrait {
-  min-width:50px; height:48px; border-radius:11px;
-  border-width:2px;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 3px 8px rgba(0,0,0,.5);
+  min-width:50px; height:48px; border-radius:16px 16px 6px 6px;
+  border-width:0 0 4px;
+  box-shadow:0 3px 10px rgba(20,10,16,.4);
   text-shadow:0 1px 2px rgba(0,0,0,.6);
 }
 
@@ -370,6 +368,6 @@
 #memory-log { top:52px !important; }
 
 /* Portraits sit straight on the scene: give the initials something dark behind. */
-.sim-portrait { background-image:linear-gradient(rgba(16,26,46,.74),rgba(16,26,46,.86)) !important; }
+.sim-portrait { background-image:linear-gradient(rgba(44,35,45,.74),rgba(44,35,45,.86)) !important; }
 #lifecycle-toast { bottom:136px; }
-.lc-toast { background:rgba(20,30,50,.94) !important; }
+.lc-toast { background:rgba(44,35,45,.94) !important; }

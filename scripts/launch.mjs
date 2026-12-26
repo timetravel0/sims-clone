@@ -4,7 +4,7 @@
 import { spawn } from 'node:child_process';
 import { createServer } from 'node:http';
 import { existsSync } from 'node:fs';
-import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
+import { copyFile, mkdir, readdir, readFile, rename, rm, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 
 const URL = 'http://127.0.0.1:1420/';
@@ -12,7 +12,8 @@ const PERSISTENCE_PORT = 1421;
 const ROOT = path.resolve(import.meta.dirname, '..');
 const PROFILE = path.join(ROOT, '.chrome-app');
 const DATA_DIR = path.join(ROOT, '.data');
-const SQLITE_FILE = path.join(DATA_DIR, 'sims-clone.sqlite');
+const SQLITE_FILE = path.join(DATA_DIR, 'mulis.sqlite');
+const OLD_SQLITE_FILE = path.join(DATA_DIR, 'sims-clone.sqlite');   // before 0.3.0
 const LOGS_DIR = path.join(ROOT, 'logs');   // per-game session logs (analysable on the fly)
 const CHROME = [
   '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome',
@@ -65,6 +66,7 @@ chrome.on('exit', shutdown);
 async function startPersistenceServer() {
   await mkdir(DATA_DIR, { recursive: true });
   await mkdir(LOGS_DIR, { recursive: true });
+  if (!existsSync(SQLITE_FILE) && existsSync(OLD_SQLITE_FILE)) await copyFile(OLD_SQLITE_FILE, SQLITE_FILE);
   // Fresh launch ⇒ wipe stale per-game logs so logs/ only ever holds the game being
   // played now (mirrors the SessionLogger clearing localStorage on a new launch).
   try {

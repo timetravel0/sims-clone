@@ -34,7 +34,7 @@ export const TIERS = {
   },
 };
 
-const STORAGE_KEY = 'simsclone_quality';
+const STORAGE_KEY = 'mulis_quality';
 const VALID = new Set(Object.keys(TIERS));
 
 /** Milliseconds per frame the estimate may reach before the next tier down. */

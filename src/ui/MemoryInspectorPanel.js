@@ -39,7 +39,7 @@ export class MemoryInspectorPanel {
   }
 
   _render() {
-    if (!this._sim) { this._el.innerHTML = '<div style="padding:12px;color:#888">Nessun Sim selezionato</div>'; return; }
+    if (!this._sim) { this._el.innerHTML = '<div style="padding:12px;color:#888">Nessun residente selezionato</div>'; return; }
 
     const mems = memorySystem.of(this._sim.id);
     const brainMems = this._sim.brain?.memory?.topN?.(20) ?? [];

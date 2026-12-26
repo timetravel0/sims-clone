@@ -12,7 +12,7 @@
 .exp-head button { background:rgba(255,255,255,0.08); border:1px solid rgba(255,255,255,0.12);
   color:#ccc; border-radius:6px; padding:3px 8px; cursor:pointer; font-size:11px; margin-left:4px; }
 .exp-head button:hover { background:rgba(255,255,255,0.16); }
-.exp-section-title { color:#80cbc4; font-size:10px; text-transform:uppercase;
+.exp-section-title { color:#f0c890; font-size:10px; text-transform:uppercase;
   letter-spacing:.07em; margin:12px 0 5px; }
 .exp-metrics { display:grid; grid-template-columns:repeat(3,1fr); gap:6px; }
 .exp-metric { background:rgba(255,255,255,0.05); border-radius:7px; padding:6px 8px; }

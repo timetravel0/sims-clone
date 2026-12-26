@@ -50,7 +50,7 @@ export default defineConfig({
     generateBundle() {
       this.emitFile({
         type: 'asset', fileName: 'version.json',
-        source: JSON.stringify({ name: 'sims-clone', version, build, builtAt: new Date().toISOString() }, null, 2) + '\n',
+        source: JSON.stringify({ name: 'mulis', version, build, builtAt: new Date().toISOString() }, null, 2) + '\n',
       });
     },
   }, {

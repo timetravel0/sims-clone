@@ -1,5 +1,5 @@
 const WINDOWS = [
-  ['#needs-panel', null, 'Sim details'],
+  ['#needs-panel', null, 'Resident details'],
   ['#story-panel', null, 'Story feed'],
   ['#rel-panel', null, 'Relationships'],
   ['#god-panel', null, 'God mode'],
@@ -16,7 +16,7 @@ const WINDOWS = [
   ['#expand-menu', null, 'Expand lot'],
   ['#save-slot-panel', '.ss-modal', 'Save / Load'],
   ['#sim-creator', '.sc-modal', 'Create household'],
-  ['#start-menu', '.sm-modal', 'Sims Clone'],
+  ['#start-menu', '.sm-modal', 'Mulis'],
 ];
 const DISCOVERY_SELECTOR = WINDOWS
   .flatMap(([root, surface]) => surface ? [root, surface] : [root])

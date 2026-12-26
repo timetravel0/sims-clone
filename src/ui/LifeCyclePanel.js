@@ -3,7 +3,7 @@
  *
  * Shows:
  *  - Life stage badge + age
- *  - Career (name, level, simoleons)
+ *  - Career (name, level, earnings)
  *  - Skills progress bars (5 skills)
  *  - Today's schedule as a timeline
  *  - Career picker
@@ -83,7 +83,7 @@ export class LifeCyclePanel {
   _render() {
     if (!this._visible) return;
     const sim = this._game.selectedSim;
-    if (!sim) { this._el.innerHTML = '<p style="color:#666">No Sim selected</p>'; return; }
+    if (!sim) { this._el.innerHTML = '<p style="color:#666">No resident selected</p>'; return; }
 
     const age    = this._game.ageSystem?.getInfo(sim.id);
     const career = this._game.careerSystem?.getInfo(sim.id);
@@ -113,7 +113,7 @@ export class LifeCyclePanel {
       ? loc.roomType
       : loc.mode;
     html += `<div style="background:rgba(255,255,255,0.05);border-radius:7px;padding:8px 10px;margin-bottom:10px">`;
-    html += `<div style="color:#80cbc4;font-weight:700">📍 ${whereLabel}</div>`;
+    html += `<div style="color:#f0c890;font-weight:700">📍 ${whereLabel}</div>`;
     html += `<div style="color:#aaa">${loc.activity}${loc.reason ? ` · ${loc.reason}` : ''}</div>`;
     if (loc.objectLabel) html += `<div style="color:#888;font-size:11px">near ${loc.objectLabel}</div>`;
     html += `</div>`;
@@ -128,7 +128,7 @@ export class LifeCyclePanel {
       html += `<span style="color:#ffd580">Lv.${career.level}</span>`;
       html += `</div>`;
       html += `<div style="display:flex;justify-content:space-between;margin-top:4px;color:#aaa">`;
-      html += `<span>💰 §${Math.floor(career.simoleons).toLocaleString()}</span>`;
+      html += `<span>💰 ◉${Math.floor(career.earnings).toLocaleString()}</span>`;
       html += career.atWork ? `<span style="color:#81c784">▶ At Work</span>` : `<span style="color:#888">🏠 Home</span>`;
       html += `</div>`;
       if (person?.health) {
@@ -138,8 +138,8 @@ export class LifeCyclePanel {
           const tr = pickTreatment(person.health.illness ?? '', person.health.severity ?? 0, this._game.budgetSystem?.funds ?? 0);
           const booked = this._game.doctor?._pending?.has?.(sim.id);
           html += booked
-            ? `<div style="margin-top:4px;color:#80cbc4">🩺 Visita medica in arrivo…</div>`
-            : `<button id="lcp-doctor" style="margin-top:6px;background:#2a4a5a;border:1px solid #3a6a7a;color:#cde;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px">🩺 Chiama il dottore${tr ? ` (${tr.label} −§${tr.cost})` : ' (fondi insufficienti)'}</button>`;
+            ? `<div style="margin-top:4px;color:#f0c890">🩺 Visita medica in arrivo…</div>`
+            : `<button id="lcp-doctor" style="margin-top:6px;background:#2a4a5a;border:1px solid #3a6a7a;color:#cde;border-radius:6px;padding:4px 8px;cursor:pointer;font-size:11px">🩺 Chiama il dottore${tr ? ` (${tr.label} −◉${tr.cost})` : ' (fondi insufficienti)'}</button>`;
         }
       }
       if (person) {
@@ -183,7 +183,7 @@ export class LifeCyclePanel {
         const finance = householdPlan?.finances;
         if (finance) {
           html += `<div style="border-top:1px solid rgba(255,255,255,.08);margin-top:5px;padding-top:5px;color:#aaa;font-size:10px">`;
-          html += `Riserva §${Math.round(finance.reserveTarget)} · spesa reale/giorno §${Math.round(finance.actualAverageDailyExpense ?? 0)} · previsione ${finance.projectedNet >= 0 ? '+' : ''}§${Math.round(finance.projectedNet ?? 0)} (${Math.round((finance.forecastConfidence ?? 0) * 100)}% dati)`;
+          html += `Riserva ◉${Math.round(finance.reserveTarget)} · spesa reale/giorno ◉${Math.round(finance.actualAverageDailyExpense ?? 0)} · previsione ${finance.projectedNet >= 0 ? '+' : ''}◉${Math.round(finance.projectedNet ?? 0)} (${Math.round((finance.forecastConfidence ?? 0) * 100)}% dati)`;
           html += `</div>`;
         }
         html += `</div>`;
@@ -229,7 +229,7 @@ export class LifeCyclePanel {
       for (const c of CAREERS) {
         const selected = c.id === career.careerId ? 'selected' : '';
         const req = c.requiredSkill ? Object.entries(c.requiredSkill).map(([k,v])=>`${k}≥${v}`).join(' ') : '';
-        html += `<option value="${c.id}" ${selected}>${c.emoji} ${c.label}${req?' ('+req+')':''}  §${c.salaryPerDay}/day</option>`;
+        html += `<option value="${c.id}" ${selected}>${c.emoji} ${c.label}${req?' ('+req+')':''}  ◉${c.salaryPerDay}/day</option>`;
       }
       html += `</select>`;
       html += `</div>`;

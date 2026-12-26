@@ -502,7 +502,7 @@ if treated:
     print(fmt_dist(tx, total=len(treated)))
     costs = [t['cost'] for t in treated if isinstance(t.get('cost'), (int, float))]
     if costs:
-        print(f"\n  Treatment cost: total §{sum(costs):,}  ({sum(costs)/n_runs:.0f}/run)  per-treatment {stats_line(costs)}")
+        print(f"\n  Treatment cost: total ◉{sum(costs):,}  ({sum(costs)/n_runs:.0f}/run)  per-treatment {stats_line(costs)}")
     resolved = sum(1 for t in treated if t.get('resolved'))
     print(f"  Resolved by treatment: {pct(resolved, len(treated))}")
 
@@ -539,7 +539,7 @@ if purchases:
     print(fmt_dist(bought, total=len(purchases)))
     spend = [p['cost'] for p in purchases if isinstance(p.get('cost'), (int, float))]
     if spend:
-        print(f"\n  Purchase spend: total §{sum(spend):,}  ({sum(spend)/n_runs:.0f}/run)  per-item {stats_line(spend)}")
+        print(f"\n  Purchase spend: total ◉{sum(spend):,}  ({sum(spend)/n_runs:.0f}/run)  per-item {stats_line(spend)}")
     reasons = Counter(p.get('reasonNeed') for p in purchases if p.get('reasonNeed'))
     if reasons:
         print(f"\n  Purchase trigger (need):")
@@ -570,7 +570,7 @@ print(f"  Partner changes: {partners}  ({partners/n_runs:.2f}/run)")
 salaries = jcol(q("SELECT event_json FROM event_log WHERE event_type='career:salary'"))
 if salaries:
     pay = [s['amount'] for s in salaries if isinstance(s.get('amount'), (int, float))]
-    print(f"\n  Salary payouts: {len(salaries)}  total §{sum(pay):,}  ({sum(pay)/n_runs:.0f}/run)  per-cheque {stats_line(pay)}")
+    print(f"\n  Salary payouts: {len(salaries)}  total ◉{sum(pay):,}  ({sum(pay)/n_runs:.0f}/run)  per-cheque {stats_line(pay)}")
 burnouts = [s.get('careerBurnouts', 0) for s in summaries]
 sick     = [s.get('callInSick', 0) for s in summaries]
 stress   = [s['avgWorkStress'] for s in summaries if 'avgWorkStress' in s]

@@ -65,7 +65,7 @@ export class SaveSlotPanel {
       const label  = isAuto ? '🔄 Auto-Save' : `Save ${s.slot}`;
       const info   = s.empty
         ? '<span style="color:#5a5957">Empty</span>'
-        : `<span>${s.householdName}</span><span style="color:#7a7974"> &mdash; Day ${s.day ?? 1} &bull; ${s.simCount} Sim${s.simCount !== 1 ? 's' : ''} &bull; ${this._formatDate(s.timestamp)}</span>`;
+        : `<span>${s.householdName}</span><span style="color:#7a7974"> &mdash; Day ${s.day ?? 1} &bull; ${s.simCount} Resident${s.simCount !== 1 ? 's' : ''} &bull; ${this._formatDate(s.timestamp)}</span>`;
 
       const canSave   = isSave && !isAuto;
       const canLoad   = !s.empty;

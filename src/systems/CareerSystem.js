@@ -156,7 +156,7 @@ export class CareerSystem {
     const wasUnemployed = state.careerId === 'unemployed';
     if (state.careerId === career.id) return true;
 
-    // Entry into a career is open (like The Sims). Skill requirements gate
+    // Entry into a career is open. Skill requirements gate
     // promotions/performance, not joining — see _performanceGain().
     // M9: education gives a head start — higher schooling starts at a higher
     // level and grants a small skill bump in the career's required fields.
@@ -226,7 +226,7 @@ export class CareerSystem {
       level: state.level,
       performance: state.performance,
       daysWorked: state.daysWorked,
-      simoleons: state.simoleons,
+      earnings: state.earnings,
       stress: Math.round(state.stress ?? 0),
       atWork: state.atWork,
       skills: skillSystem.getSkills(this._findSim(simId)) ?? {},
@@ -265,7 +265,8 @@ export class CareerSystem {
         level: saved.level ?? 1,
         performance: saved.performance ?? 50,
         daysWorked: saved.daysWorked ?? 0,
-        simoleons: saved.simoleons ?? 0,
+        // Saves made before 0.3.0 use the old field name.
+        earnings: saved.earnings ?? saved.simoleons ?? 0,
         stress: saved.stress ?? 0,
         atWork: saved.atWork ?? false,
         _shiftStarted: saved._shiftStarted ?? false,
@@ -294,7 +295,7 @@ export class CareerSystem {
       level: 1,
       performance: 50,
       daysWorked: 0,
-      simoleons: 0,
+      earnings: 0,
       stress: 0,
       atWork: false,
       _shiftStarted: false,
@@ -377,7 +378,7 @@ export class CareerSystem {
     if (roll < 0.15) {
       bonus = Math.round(baseSalary * 0.5);
       perfGain += 5;
-      bus.emit('story:entry', { simId: sim.id, text: `${sim.name} had a great day as ${career.label} (+§${bonus} bonus).`, cat: 'positive', category: 'positive' });
+      bus.emit('story:entry', { simId: sim.id, text: `${sim.name} had a great day as ${career.label} (+◉${bonus} bonus).`, cat: 'positive', category: 'positive' });
     } else if (roll > 0.90) {
       perfGain = Math.max(0, perfGain - 8);
       sim.needs?.decay?.('fun', 6);
@@ -385,14 +386,14 @@ export class CareerSystem {
     }
 
     const salary = baseSalary + bonus;
-    state.simoleons += salary;
+    state.earnings += salary;
     state.performance = Math.min(PROMOTION_PERFORMANCE, state.performance + perfGain);
 
     bus.emit('career:salary', { simId: sim.id, sim, amount: salary });
     bus.emit('career:shiftEnd', { sim, simId: sim.id, career: career.label, salary, stress: Math.round(state.stress) });
     bus.emit('story:entry', {
       simId: sim.id,
-      text: `${sim.name} finished a shift as ${career.label} and earned §${salary}.`,
+      text: `${sim.name} finished a shift as ${career.label} and earned ◉${salary}.`,
       cat: 'positive',
       category: 'positive',
     });

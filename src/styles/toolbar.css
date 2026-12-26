@@ -1,92 +1,57 @@
-/* toolbar.css — The Sims-style bottom HUD bar: bevelled navy panel with a
-   time/speed cluster, mode buttons, and the household funds readout. */
+/* toolbar.css — a flat dock floating above the lower edge: time, modes, files. */
 
 #toolbar {
-  position:fixed; bottom:0; left:0; right:0; z-index:50;
-  display:flex; align-items:center; justify-content:center; gap:22px;
-  padding:8px 16px 9px;
-  background:linear-gradient(180deg,#2a3d5e 0%,#1b2a45 45%,#121d33 100%);
-  border-top:2px solid #55719f;
-  box-shadow:0 -1px 0 #0a1120, inset 0 1px 0 rgba(255,255,255,.14),
-             0 -6px 18px rgba(0,0,0,.45);
+  position:fixed; bottom:10px; left:12px; right:12px; z-index:50;
+  width:fit-content; margin:0 auto;
+  display:flex; align-items:center; justify-content:center; gap:4px;
+  padding:7px 10px;
+  background:#332933; border-radius:20px;
+  box-shadow:0 6px 22px rgba(20,10,16,.45);
 }
 
-.tb-cluster {
-  display:flex; align-items:center; gap:6px;
-  padding:4px 10px;
-  background:linear-gradient(180deg,rgba(9,15,28,.55),rgba(9,15,28,.30));
-  border:1px solid rgba(120,150,200,.28);
-  border-radius:12px;
-  box-shadow:inset 0 2px 5px rgba(0,0,0,.45), inset 0 -1px 0 rgba(255,255,255,.05);
-}
+.tb-cluster { display:flex; align-items:center; gap:4px; padding:3px 6px; }
+.tb-cluster + .tb-cluster { border-left:1px solid rgba(214,180,160,.24); }
 
 #toolbar button {
-  background:linear-gradient(180deg,#3d5378 0%,#28395a 55%,#1e2c48 100%);
-  border:1px solid #506b9a;
-  border-bottom-color:#16223a;
-  color:#dbe6f7; border-radius:9px; padding:5px 11px; cursor:pointer;
-  font-size:12px; font-weight:600; letter-spacing:.01em;
-  text-shadow:0 1px 1px rgba(0,0,0,.5);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.18), 0 2px 3px rgba(0,0,0,.35);
-  transition:filter .12s, transform .05s;
+  background:transparent; border:0; border-radius:12px;
+  color:#f6ecdf; padding:8px 10px; cursor:pointer;
+  font-size:12px; font-weight:600;
+  transition:background .12s;
 }
-#toolbar button:hover  { filter:brightness(1.22); }
-#toolbar button:active { transform:translateY(1px); }
-#toolbar button.active {
-  background:linear-gradient(180deg,#31c4a9 0%,#149a86 60%,#0d7a6b 100%);
-  border-color:#5fe3c8; border-bottom-color:#0a5d52; color:#fff;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.35), 0 0 10px rgba(47,214,181,.45);
-}
-#toolbar .tb-big {
-  font-size:13px; padding:7px 15px; border-radius:11px;
-  background:linear-gradient(180deg,#c98f3d 0%,#a06a24 55%,#7d521b 100%);
-  border-color:#e8b96a; border-bottom-color:#5c3c12; color:#fff7e8;
-}
-#toolbar .tb-big:hover { filter:brightness(1.15); }
-#toolbar .tb-big.active {
-  background:linear-gradient(180deg,#ffc45e 0%,#d99b33 60%,#b57e23 100%);
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.4), 0 0 12px rgba(255,196,94,.5);
-}
-
-.tb-info {
-  display:flex; flex-direction:column; align-items:flex-end; gap:1px;
-  padding:2px 10px; margin-left:4px;
-  background:rgba(5,10,20,.65);
-  border:1px solid rgba(120,150,200,.3); border-radius:8px;
-  box-shadow:inset 0 2px 4px rgba(0,0,0,.55);
-}
-#clock {
-  font-size:13px; font-weight:800; color:#ffd580; letter-spacing:.03em;
-  text-shadow:0 1px 2px rgba(0,0,0,.6);
-}
-#hud-funds {
-  font-size:12px; font-weight:800; color:#7ae582;
-  text-shadow:0 1px 2px rgba(0,0,0,.6);
-}
-#speed-label { color:#6d81a3; font-size:10px; margin-left:2px; }
-
-.tb-sep { width:1px; height:18px; background:rgba(255,255,255,0.1); margin:0 2px; }
-
-/* ── Action queue (The Sims-style, top-left) ─────────────── */
-#action-queue {
-  position:fixed; top:14px; left:14px; z-index:55;
-  display:flex; gap:6px; pointer-events:none;
-}
-.aq-chip {
-  width:40px; height:40px; border-radius:10px;
-  display:flex; align-items:center; justify-content:center;
-  font-size:20px;
-  background:linear-gradient(180deg,#33486e 0%,#1e2c48 100%);
-  border:2px solid #55719f; border-bottom-color:#16223a;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.2), 0 2px 5px rgba(0,0,0,.45);
-  opacity:.72;
-}
-.aq-chip.aq-now {
-  width:48px; height:48px; font-size:25px; opacity:1;
-  border-color:#5fe3c8;
-  box-shadow:inset 0 1px 0 rgba(255,255,255,.25), 0 0 10px rgba(47,214,181,.5);
-}
+#toolbar button:hover  { background:rgba(246,236,223,.12); }
+#toolbar button:active { background:rgba(246,236,223,.2); }
+#toolbar button.active { background:#f2a93b; color:#2c1c10; }
+#toolbar .tb-big { font-size:13px; padding:8px 14px; background:#a8502f; color:#fff; }
+#toolbar .tb-big:hover { background:#c4633f; }
+#toolbar .tb-big.active { background:#f2a93b; color:#2c1c10; }
 
 /* The clock ticks and the money moves: neither may shift the buttons beside it. */
-.tb-info { min-width:92px; font-variant-numeric:tabular-nums; white-space:nowrap; }
-#speed-label { min-width:74px; font-variant-numeric:tabular-nums; color:#a9bad6; }
+.tb-info {
+  display:flex; flex-direction:column; align-items:flex-end; gap:1px;
+  min-width:86px; padding:0 8px; font-variant-numeric:tabular-nums; white-space:nowrap;
+}
+#clock     { font-size:14px; font-weight:800; color:#fff; }
+#hud-funds { font-size:12px; font-weight:700; color:#f2b04a; }
+#speed-label { min-width:70px; font-size:10px; color:#d2c0b7; font-variant-numeric:tabular-nums; }
+
+.tb-sep { width:1px; height:18px; background:rgba(246,236,223,.14); margin:0 2px; }
+
+/* ── What the selected resident is doing (top-left) ─────────────── */
+#action-queue {
+  position:fixed; top:14px; left:14px; z-index:55;
+  display:flex; align-items:center; gap:6px; pointer-events:none;
+}
+#action-queue i { font-style:normal; }
+.aq-now {
+  display:flex; align-items:center; gap:8px; max-width:250px;
+  padding:7px 14px 7px 10px; border-radius:6px 18px 18px 6px;
+  background:#332933; color:#f6ecdf; border-left:4px solid #f2a93b;
+  font-size:13px; font-weight:600; box-shadow:0 3px 10px rgba(20,10,16,.35);
+}
+.aq-now i { font-size:17px; }
+.aq-now span { overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.aq-next {
+  display:flex; align-items:center; gap:6px; padding:3px 10px; border-radius:12px;
+  background:rgba(51,41,51,.82); color:#dccbc0; font-size:11px;
+}
+.aq-next i { font-size:13px; }

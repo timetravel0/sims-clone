@@ -56,7 +56,7 @@ test.describe('build tools: walls, doors, eraser (real canvas raycasts)', () => 
     expect(pair, 'no unobstructed free adjacent tile pair found on the lot').not.toBeNull();
     const { a, b } = pair;
 
-    // ── Wall: two clicks, §250 ──
+    // ── Wall: two clicks, ◉250 ──
     await page.locator('.bt-tool[data-tool="wall"]').click();
     const funds0 = await page.evaluate(() => window._game.budgetSystem.funds);
     await page.mouse.click(a.px, a.py);
@@ -75,7 +75,7 @@ test.describe('build tools: walls, doors, eraser (real canvas raycasts)', () => 
     const funds2 = await page.evaluate(() => window._game.budgetSystem.funds);
     expect(funds2, 'erasing the wall refunded nothing').toBeGreaterThan(funds1);
 
-    // ── Door: two clicks, §500 ──
+    // ── Door: two clicks, ◉500 ──
     await page.locator('.bt-tool[data-tool="door"]').click();
     await page.mouse.click(a.px, a.py);
     await page.mouse.click(b.px, b.py);

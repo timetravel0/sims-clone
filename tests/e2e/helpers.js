@@ -145,7 +145,9 @@ export async function sweepVisibleText(page, { label = '' } = {}) {
       // Values that leaked out of the simulation instead of being formatted.
       if (/\d\.\d{3,}/.test(text)) bad.push(`${where} shows an unrounded number: ${text.trim().slice(0, 120)}`);
       if (/\b[A-Za-z]+\(-?\d+,\s*-?\d+\)|\b(UseObject|WaitForResource|HouseholdTask|Social)\(|->/.test(text)) bad.push(`${where} shows a raw action: ${text.trim().slice(0, 120)}`);
-      if (/\$\s?\d/.test(text)) bad.push(`${where} shows dollars instead of §: ${text.trim().slice(0, 120)}`);
+      // Words and signs that belong to another game's brand.
+      if (/\bSims?\b|§|simoleon/i.test(text)) bad.push(`${where} shows another game's name or sign: ${text.trim().slice(0, 120)}`);
+      if (/\$\s?\d/.test(text)) bad.push(`${where} shows dollars instead of ◉: ${text.trim().slice(0, 120)}`);
       if (/\b\d{1,2}\.\d+:\d{2}\b/.test(text)) bad.push(`${where} shows a fractional hour: ${text.trim().slice(0, 120)}`);
       if (rawId.test(text)) bad.push(`${where} shows raw id: ${text.trim().slice(0, 120)}`);
     }
