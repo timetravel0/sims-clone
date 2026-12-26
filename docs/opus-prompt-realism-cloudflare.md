@@ -82,12 +82,14 @@ new art style, not a new game.
    honours the token and would silently skip the deploy. Batch defects into
    few commits, one full test run, one report. No GitHub Actions workflows
    added.
-7. **Stop points (Daniele's, never yours):** creating/connecting the
-   Cloudflare Worker, any custom domain, Access on/off, public vs private,
-   final product name, spending money. Prepare everything up to those clicks
-   and list them exactly. The visible name "Sims Clone" is a trademark risk
-   for a public site: flag it, propose neutral alternatives in the report,
-   rename nothing yourself.
+7. **Deployment decision, already made by Daniele (26 Dec 2026): private,
+   behind Cloudflare Access, like Home3D** — his email only, Access created
+   *before* the first deploy, default `workers.dev` address, no custom
+   domain unless he asks later. The name "Sims Clone" therefore stays as-is;
+   no rename work in this run. **Stop points (Daniele's, never yours):**
+   creating the Access application, connecting Workers Builds to the repo,
+   the first deploy, any later public opening or custom domain, spending
+   money. Prepare everything up to those clicks and list them exactly.
 8. Version becomes **0.2.0** with the badge visible in-game (small, corner,
    readable on iPhone) and in `package.json`. A merge is not live; only the
    badge on the served site proves a deploy.
@@ -196,12 +198,13 @@ named reason. Report the table: baseline vs final, day and night.
   (their dev-server config-write middleware must never ship).
 - `version.json` (or equivalent) served beside the badge so a deploy can be
   verified from outside without opening the game.
-- README: exact dashboard steps for Daniele, in order — create Worker from
-  this repo (Workers Builds, branch `master`, build `npm run build`, deploy
-  `npx wrangler deploy`), Access **before** first deploy if he chooses
-  private, custom domain only if he chooses one (suggested shape:
-  `sims.hiddenbytes.dev`), then badge/`version.json` verification. Name the
-  trademark question beside the public option.
+- README: exact dashboard steps for Daniele, in order — **Access first**
+  (Zero Trust → Access → Applications → Add application → Self-hosted, the
+  Worker's `workers.dev` hostname, policy Allow only his email), then create
+  the Worker from this repo (Workers Builds, branch `master`, build
+  `npm run build`, deploy `npx wrangler deploy`), then verify signed-out
+  requests redirect to Access and the badge/`version.json` show 0.2.0 after
+  login. No custom domain in this run.
 - Prove the shape locally: `npx wrangler dev` (or `wrangler deploy --dry-run`)
   serving the production build, cold load timed, save/load round-trip,
   zero external requests in the network log.
@@ -215,6 +218,6 @@ clone `npm ci` build green. Before/after contact sheet from the M0 fixed
 cameras. ADR-0011 recording the material/light/cutaway decisions and what
 they supersede in ADR-0010, with the measured numbers. Final report:
 what changed per milestone, the perf table, screenshots, exact Daniele
-dashboard steps, name proposals, and residuals declared plainly (real
-iPhone fps/touch/Safari, public-vs-Access, final name) — never presented
-as verified.
+dashboard steps, and residuals declared plainly (real iPhone
+fps/touch/Safari, the Access/Workers Builds clicks that are Daniele's) —
+never presented as verified.
