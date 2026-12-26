@@ -91,10 +91,9 @@ tiene a casa, e passa 20 volte su 20).
    La documentazione Cloudflare consente di proteggere un indirizzo `workers.dev`, ma non dice se accetta
    quello di un Worker non ancora creato: il README ha l'alternativa sicura.
 3. Aprire al pubblico o usare un dominio proprio: non previsto in questo giro.
-4. **Durata del giorno.** `config/gameConfig.json` ha `dayDurationSec: 200` con velocità iniziale 60×:
-   un giorno dura circa 3 secondi, la luce lampeggia, i bisogni vanno a zero subito e in pochi secondi di gioco veloce i
-   §20.000 iniziali possono scendere sotto il prezzo di una porta. È bilanciamento,
-   quindi non l'ho toccato, ma prima di mostrare il gioco va deciso (prima era 86400).
+
+**Decisa da Daniele il 26 dicembre 2026: durata del giorno.** `dayDurationSec` torna da 200 a 86400, il valore
+documentato in `docs/TECHNICAL.md`. A 60× un giorno dura 24 minuti invece di circa 3 secondi.
 
 ## Non verificato
 

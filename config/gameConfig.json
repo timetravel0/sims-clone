@@ -1,6 +1,6 @@
 {
   "time": {
-    "dayDurationSec": 200,
+    "dayDurationSec": 86400,
     "speeds": [
       1,
       60,
