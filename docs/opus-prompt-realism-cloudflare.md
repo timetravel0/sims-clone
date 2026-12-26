@@ -221,3 +221,31 @@ what changed per milestone, the perf table, screenshots, exact Daniele
 dashboard steps, and residuals declared plainly (real iPhone
 fps/touch/Safari, the Access/Workers Builds clicks that are Daniele's) —
 never presented as verified.
+
+## Six-lever addendum (26 Dec 2026, from a reference reel Daniele shared)
+
+A reference reel transformed one driving scene with six named levers:
+procedural instancing, PBR textures, planar reflections, emissive bloom,
+volumetric light, colour grading. Apply them to this isometric house,
+translated, with the same before/after evidence rule:
+
+1. **Instancing for lived-in density.** Books, plants, fence slats, roof
+   tiles, garden detail and street props instanced to believable density
+   at measured draw-call cost; no repeated silhouette readable as a copy
+   at the default camera.
+2. **Planar reflections on hero surfaces.** Bathroom mirror, window glass
+   at night and any polished floor reflect the real room (planar reflector
+   or measured cheaper equivalent), one hero surface truly done over all
+   surfaces faked; state ms cost and quality tier.
+3. **Emissive bloom with an inventory.** Lamps, TV, fireplace and street
+   lights are emissive materials with stated intensity, blooming only
+   above threshold at dusk/night; daylight albedo never blooms. The
+   existing ADR-0010 lamp work is the base, not the finish.
+4. **Volumetric light, honestly faked if needed.** Sun shafts through
+   windows and dust in the air at morning/sunset presets, by true
+   volumetrics or layered fakes with correct occlusion; none at noon.
+5. PBR materials (M1) and the single light model with grading (M3) remain
+   as specified; before/after pairs must include one dusk interior and
+   one morning shaft viewpoint so levers 2–4 are scored, not assumed.
+   ACES stays rejected per the recorded palette decision; grading means
+   exposure/white-balance discipline within that decision.
