@@ -7,6 +7,15 @@
 > - Un test e il controllo e2e bloccano il ritorno di quei nomi e simboli.
 > - Restano solo nel codice, non visibili: `sim` come nome di variabile e i vecchi nomi dei file per leggere i salvataggi.
 > - Il nome non è stato verificato come marchio (EUIPO, UIBM).
+>
+> **Aggiornamento, 31 dicembre 2026, v0.3.1.**
+>
+> - Chi non scrive un nome riceve un suggerimento casuale, adatto al genere e mai doppio nella famiglia.
+> - **Corretto un difetto introdotto dalla v0.2.0:** su un dispositivo vicino alla soglia la scelta automatica
+>   poteva prendere Medium invece di Low e bloccare l'interfaccia. Qui la stima oscilla fra 24 e 32 ms, con la
+>   soglia a 24; il codice originale passava 72 prove su 72, questo ne falliva 14 su 102. Ora il livello scelto
+>   viene provato sulla scena vera prima della prima schermata e, se non regge, il gioco riparte un livello più
+>   in basso. Dopo la correzione: 48 su 48. Costo: un ricaricamento, solo su quei dispositivi.
 
 # Report — realismo credibile e predisposizione Cloudflare (v0.2.0)
 

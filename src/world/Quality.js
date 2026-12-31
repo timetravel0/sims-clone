@@ -9,6 +9,11 @@
  * visible hitch. The only thing that adapts afterwards is the pixel ratio,
  * which costs nothing to change (see `createFrameGovernor`).
  *
+ * The probe is an estimate and a device can sit right on a threshold, so a tier
+ * above Low is then checked against the finished scene, before the first screen
+ * can be used (`tooSlow`, Game._startBackdrop). If it fails, the ceiling is stored
+ * and the page starts again one tier lower.
+ *
  * Order of authority: `?quality=` in the address → the player's saved choice →
  * the measurement.
  */
@@ -37,6 +42,41 @@ export const TIERS = {
 const STORAGE_KEY = 'mulis_quality';
 const VALID = new Set(Object.keys(TIERS));
 
+const CEILING_KEY = 'mulis_quality_ceiling';
+const CEILING_DAYS = 7;
+const ORDER = ['low', 'medium', 'high'];
+/** A finished frame of the real scene may take this long (20 per second). */
+const MAX_SCENE_MS = 50;
+
+/** The best tier this device has been seen to sustain, or null. Forgotten after a week. */
+export function qualityCeiling(now = Date.now()) {
+  try {
+    const { tier, at } = JSON.parse(globalThis.localStorage?.getItem(CEILING_KEY) ?? '{}');
+    return VALID.has(tier) && now - at < CEILING_DAYS * 86400e3 ? tier : null;
+  } catch { return null; }
+}
+
+/** Remembers that `tier` was too much. @returns {boolean} false if it cannot be stored */
+export function lowerCeiling(tier, now = Date.now()) {
+  const next = ORDER[ORDER.indexOf(tier) - 1];
+  if (!next) return false;
+  try { globalThis.localStorage?.setItem(CEILING_KEY, JSON.stringify({ tier: next, at: now })); } catch { return false; }
+  return qualityCeiling(now) === next;
+}
+
+/** Best of a few complete frames: one hiccup while loading is not a slow device. */
+export function tooSlow(renderer, draw, frames = 3) {
+  const gl = renderer.getContext(), px = new Uint8Array(4);
+  const finish = () => gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);   // waits for the GPU
+  draw(); finish();                                            // compiles shaders, not timed
+  for (let i = 0; i < frames; i++) {
+    const t0 = performance.now();
+    draw(); finish();
+    if (performance.now() - t0 <= MAX_SCENE_MS) return false;
+  }
+  return true;
+}
+
 /** Milliseconds per frame the estimate may reach before the next tier down. */
 const HIGH_BUDGET_MS = 9;
 const MEDIUM_BUDGET_MS = 24;
@@ -52,6 +92,7 @@ export function savedQuality() {
 /** Stores the choice; it applies from the next boot (the light count is baked). */
 export function saveQuality(value) {
   try {
+    globalThis.localStorage?.removeItem(CEILING_KEY);       // a new choice, a new measurement
     if (VALID.has(value)) globalThis.localStorage?.setItem(STORAGE_KEY, value);
     else globalThis.localStorage?.removeItem(STORAGE_KEY);
   } catch { /* private mode: the choice simply does not stick */ }
@@ -133,7 +174,8 @@ export function chooseQuality({ width, height, dpr, search = '' } = {}) {
   const megapixels = (width * height * ratio * ratio) / 1e6;
   // ~1.6 shaded layers per pixel on the default view (lawn, floor, furniture).
   const estimateMs = msPerMegapixel * megapixels * 1.6;
-  const tier = tierForFrameMs(estimateMs);
+  const measured = tierForFrameMs(estimateMs), ceiling = qualityCeiling();
+  const tier = ceiling && ORDER.indexOf(ceiling) < ORDER.indexOf(measured) ? ceiling : measured;
   return { ...TIERS[tier], tier, source: 'measured', msPerMegapixel, estimateMs };
 }
 

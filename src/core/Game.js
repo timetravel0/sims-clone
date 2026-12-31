@@ -18,7 +18,7 @@ import { Glow }                from '../world/Glow.js';
 import { LightField }          from '../world/LightField.js';
 import { SettingsPanel }       from '../ui/SettingsPanel.js';
 import { money }               from '../ui/text.js';
-import { chooseQuality, createFrameGovernor, pixelRatioFor } from '../world/Quality.js';
+import { chooseQuality, createFrameGovernor, lowerCeiling, pixelRatioFor, tooSlow } from '../world/Quality.js';
 import { configureMaterials, buildEnvironment, VIEW } from '../world/materials.js';
 import { configureTextures, setBlobStrength } from '../world/procTextures.js';
 import { GameLoop }            from './GameLoop.js';
@@ -369,6 +369,12 @@ export class Game {
 
   _startBackdrop() {
     this._buildStage();
+    const { source, tier } = this.quality;
+    if (source === 'measured' && tier !== 'low'
+      && tooSlow(this._renderer, () => this._render()) && lowerCeiling(tier)) {
+      window.location.reload();          // the tier is compiled into the shaders
+      return;
+    }
     document.body.classList.add('no-game');
     const every = 1000 / 24;
     let last = 0, frames = 0;

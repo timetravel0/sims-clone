@@ -42,6 +42,10 @@
 10. **Light shafts are layered sheets** (`LightShafts.js`) between a window and the sun
     patch it already casts, depth-tested, faded out before the sun is high.
 11. **Repeated small things are instanced** with per-copy height, lean and tone.
+12. **A measured tier is checked on the finished scene** before the first screen. The
+    probe is an estimate; a device on the threshold could land one tier too high and
+    freeze. Over 50 ms a frame, the ceiling is stored for a week and the page restarts
+    one tier lower. Choosing a quality in Settings clears it.
 
 ## Low tier
 

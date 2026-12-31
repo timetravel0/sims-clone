@@ -14,6 +14,7 @@
  */
 import { bus } from '../core/EventBus.js';
 import { CAREERS } from '../config/careers.js';
+import { suggestName } from '../config/residentNames.js';
 
 const SKIN_TONES  = ['#f1c27d','#e0ac69','#c68642','#8d5524','#4a2912'];
 const HAIR_COLORS = ['#1a1008','#6b3a2a','#b5651d','#d4a017','#e8d5b7','#c0392b','#8e44ad','#2980b9','#7f8c8d'];
@@ -34,7 +35,9 @@ export class SimCreator {
     this._el          = document.getElementById('sim-creator');
     this._household   = 'The Household';
     this._budget      = 20000;
-    this._simDefs     = [this._blankSim()];
+    this._ownName     = new WeakSet(); // residents the player named; the rest keep a suggestion
+    this._simDefs     = [];
+    this._simDefs.push(this._blankSim());
     this._rels        = {};            // 'i-j' (i<j) → relationship type
     this._editIndex   = 0;
     this._step        = 'household';  // 'household' | 'sims' | 'relations' | 'confirm'
@@ -44,9 +47,14 @@ export class SimCreator {
   }
 
   _blankSim() {
-    return { name: 'Resident', gender: '♂ Male', skintone: SKIN_TONES[0],
+    const gender = GENDERS[0];
+    return { name: this._suggestName(gender), gender, skintone: SKIN_TONES[0],
              hairColor: HAIR_COLORS[0], traits: [],
              age: 'youngAdult', education: 1, career: 'unemployed' };
+  }
+
+  _suggestName(gender, except = null) {
+    return suggestName(gender, this._simDefs.filter(d => d !== except).map(d => d.name));
   }
 
   show() { if (this._el) this._el.style.display = 'flex'; this._render(); }
@@ -219,12 +227,22 @@ export class SimCreator {
     });
     // Sim form
     document.getElementById('sc-simname')?.addEventListener('input', e => {
-      this._simDefs[this._editIndex].name = e.target.value || 'Resident';
-      this._el.querySelectorAll('.sc-simtab')[this._editIndex]?.textContent !== undefined &&
-        (this._el.querySelectorAll('.sc-simtab')[this._editIndex].textContent = e.target.value || 'Resident');
+      const sim = this._simDefs[this._editIndex];
+      const typed = e.target.value.trim();
+      // Left blank: back to a suggestion, shown as the placeholder and on the tab.
+      if (typed) this._ownName.add(sim); else this._ownName.delete(sim);
+      sim.name = typed || this._suggestName(sim.gender, sim);
+      e.target.placeholder = sim.name;
+      const tab = this._el.querySelectorAll('.sc-simtab')[this._editIndex];
+      if (tab) tab.textContent = sim.name;
     });
     this._el.querySelectorAll('[data-gender]').forEach(b =>
-      b.addEventListener('click', () => { this._simDefs[this._editIndex].gender = b.dataset.gender; this._render(); }));
+      b.addEventListener('click', () => {
+        const sim = this._simDefs[this._editIndex];
+        if (sim.gender !== b.dataset.gender && !this._ownName.has(sim)) sim.name = this._suggestName(b.dataset.gender, sim);
+        sim.gender = b.dataset.gender;
+        this._render();
+      }));
     this._el.querySelectorAll('.sc-swatch').forEach(b =>
       b.addEventListener('click', () => {
         if (b.dataset.type === 'skin') this._simDefs[this._editIndex].skintone  = b.dataset.val;

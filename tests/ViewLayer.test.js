@@ -1,11 +1,11 @@
-import { describe, it, expect } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import * as THREE from 'three';
 import { HouseShell, cutHeight, CUT, WALL_H } from '../src/world/HouseShell.js';
 import { hasLineOfSight, LightField } from '../src/world/LightField.js';
 import { softBox, cushion, Batch } from '../src/world/geometry.js';
 import { SURFACES, VIEW } from '../src/world/materials.js';
 import { DayNightCycle, keyDirection } from '../src/world/DayNightCycle.js';
-import { tierForFrameMs, pixelRatioFor, createFrameGovernor, TIERS } from '../src/world/Quality.js';
+import { tierForFrameMs, pixelRatioFor, createFrameGovernor, TIERS, lowerCeiling, qualityCeiling, saveQuality, tooSlow } from '../src/world/Quality.js';
 import { FurnitureMeshFactory } from '../src/entities/FurnitureMeshFactory.js';
 import { bloomAmount, EMITTERS, Glow } from '../src/world/Glow.js';
 import { Mirror } from '../src/world/Mirror.js';
@@ -281,5 +281,34 @@ describe('emitters, light shafts and the mirror', () => {
     const seen = new THREE.Vector3(9, 1.5, 14.4).project(calls[0]);
     expect(Math.abs(seen.x)).toBeLessThan(1);
     expect(Math.abs(seen.y)).toBeLessThan(1);
+  });
+});
+
+describe('a tier the device cannot sustain', () => {
+  afterEach(() => vi.unstubAllGlobals());
+  const storage = () => { const d = {}; return { getItem: k => d[k] ?? null, setItem: (k, v) => { d[k] = v; }, removeItem: k => { delete d[k]; } }; };
+  const renderer = { getContext: () => ({ readPixels() {} }) };
+
+  it('is found out on the real scene, but one slow frame is forgiven', () => {
+    let clock = 0, i = 0;
+    vi.stubGlobal('performance', { now: () => clock });
+    const run = costs => { i = 0; return tooSlow(renderer, () => { clock += costs[i++]; }); };
+    expect(run([900, 300, 280, 310])).toBe(true);
+    expect(run([900, 300, 12, 12])).toBe(false);
+  });
+
+  it('is remembered one step down, for a week, until the player chooses', () => {
+    vi.stubGlobal('localStorage', storage());
+    expect(lowerCeiling('low')).toBe(false);
+    expect(lowerCeiling('high', 1000)).toBe(true);
+    expect(qualityCeiling(1000)).toBe('medium');
+    expect(qualityCeiling(1000 + 8 * 86400e3)).toBeNull();
+    saveQuality('auto');
+    expect(qualityCeiling(1000)).toBeNull();
+  });
+
+  it('does not restart the page when nothing can be stored', () => {
+    vi.stubGlobal('localStorage', { getItem: () => null, setItem() { throw new Error('private'); } });
+    expect(lowerCeiling('high')).toBe(false);
   });
 });
