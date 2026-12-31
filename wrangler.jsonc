@@ -11,8 +11,13 @@
     "not_found_handling": "none"
   },
 
-  // Private, on the default workers.dev address. The Cloudflare Access application
-  // must exist BEFORE the first deploy — see README, "Publishing".
-  "workers_dev": true,
-  "preview_urls": false
+  // Private, on mulis.hiddenbytes.dev only. The Cloudflare Access application
+  // for that hostname must exist BEFORE the first deploy — see README,
+  // "Publishing". workers.dev and preview URLs stay closed so there is no
+  // address that bypasses Access.
+  "workers_dev": false,
+  "preview_urls": false,
+  "routes": [
+    { "pattern": "mulis.hiddenbytes.dev", "custom_domain": true }
+  ]
 }
