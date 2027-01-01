@@ -60,7 +60,7 @@ test.describe('inline panels smoke (real browser)', () => {
 
   test('party button starts a party (active state) without errors', async ({ page }) => {
     const { pageErrors } = collectErrors(page);
-    await bootNewGame(page);
+    await bootNewGame(page, { everyoneHome: true });   // a resident at work cannot be selected
     await page.locator('#sim-selector button.sim-portrait').first().click();
 
     await page.locator('#btn-party').click();

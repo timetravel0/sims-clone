@@ -162,7 +162,7 @@ export function pixelRatioFor(quality, dpr) {
  * Picks the tier for this session. Call before creating the game's renderer.
  * @returns {{tier:string, source:string, msPerMegapixel:number|null, estimateMs:number|null}}
  */
-export function chooseQuality({ width, height, dpr, search = '' } = {}) {
+export function chooseQuality({ width, height, dpr, search = '', handheld = false } = {}) {
   const asked = new URLSearchParams(search).get('quality');
   if (VALID.has(asked)) return { ...TIERS[asked], tier: asked, source: 'address', msPerMegapixel: null, estimateMs: null };
   const saved = savedQuality();
@@ -174,7 +174,9 @@ export function chooseQuality({ width, height, dpr, search = '' } = {}) {
   const megapixels = (width * height * ratio * ratio) / 1e6;
   // ~1.6 shaded layers per pixel on the default view (lawn, floor, furniture).
   const estimateMs = msPerMegapixel * megapixels * 1.6;
-  const measured = tierForFrameMs(estimateMs), ceiling = qualityCeiling();
+  // High compiles real glass and three shadowless lamps into every shader: seconds of
+  // black screen and a warm phone, for detail a small screen hides. Still selectable.
+  const fits = tierForFrameMs(estimateMs), measured = handheld && fits === 'high' ? 'medium' : fits, ceiling = qualityCeiling();
   const tier = ceiling && ORDER.indexOf(ceiling) < ORDER.indexOf(measured) ? ceiling : measured;
   return { ...TIERS[tier], tier, source: 'measured', msPerMegapixel, estimateMs };
 }

@@ -69,7 +69,7 @@ the deploy second.
    `https://mulis.hiddenbytes.dev/` and `/version.json`: both must land on
    the Access sign-in page. If the game appears, remove the custom domain in the
    Worker's **Domains** tab and go back to step 1.
-5. **Check what is live.** Sign in and open `/version.json`: `version` must be `0.3.1`,
+5. **Check what is live.** Sign in and open `/version.json`: `version` must be `0.3.2`,
    `build` the commit you expect, both equal to the badge in the game's top-right
    corner. A merge is not a deploy; only this proves it.
 

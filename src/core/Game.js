@@ -18,6 +18,7 @@ import { Glow }                from '../world/Glow.js';
 import { LightField }          from '../world/LightField.js';
 import { SettingsPanel }       from '../ui/SettingsPanel.js';
 import { money }               from '../ui/text.js';
+import { bootSplash } from '../ui/BootSplash.js';
 import { chooseQuality, createFrameGovernor, lowerCeiling, pixelRatioFor, tooSlow } from '../world/Quality.js';
 import { configureMaterials, buildEnvironment, VIEW } from '../world/materials.js';
 import { configureTextures, setBlobStrength } from '../world/procTextures.js';
@@ -145,8 +146,8 @@ export class Game {
       }
 
       const saves = (await sl.slotList()).filter(s => !s.empty);
-      if (saves.length === 0) { this._showCreator(); return; }
-      this._showStartMenu(saves, sl);
+      if (saves.length === 0) { await this._showCreator(); return; }
+      await this._showStartMenu(saves, sl);
     } catch (err) {
       console.error('[Game] boot persistence failed; starting new game flow', err);
       if (!anchorEl) {
@@ -157,8 +158,8 @@ export class Game {
     }
   }
 
-  _showCreator() {
-    this._startBackdropSafely();
+  async _showCreator() {
+    if (!await this._firstScreenReady()) return;
     const creator = new SimCreator();
     creator.show();
     this._listen('simcreator:done', ({ householdName, simDefs, relationships, budget }) => {
@@ -225,10 +226,10 @@ export class Game {
   }
 
   /** Start screen offering to load an existing save or begin a new game. */
-  _showStartMenu(saves, sl) {
+  async _showStartMenu(saves, sl) {
     const el = document.getElementById('start-menu');
     if (!el) { this._showCreator(); return; }   // fallback if HTML anchor missing
-    this._startBackdropSafely();
+    if (!await this._firstScreenReady()) return;
     const rows = saves.map(s => {
       const name = s.slot === 0 ? '🔄 Auto-Save' : `Slot ${s.slot}`;
       const when = s.timestamp ? new Date(s.timestamp).toLocaleString() : '';
@@ -284,6 +285,7 @@ export class Game {
     this.quality = chooseQuality({
       width: window.innerWidth, height: window.innerHeight,
       dpr: window.devicePixelRatio, search: window.location.search,
+      handheld: window.matchMedia?.('(pointer: coarse)').matches,
     });
     this._renderer = new THREE.WebGLRenderer({
       antialias: this.quality.antialias, powerPreference: 'high-performance',
@@ -361,10 +363,26 @@ export class Game {
    * The street and the house behind the first screens. Runs at a calm rate — it is
    * wallpaper — and on the low tier only until the picture is complete.
    */
-  _startBackdropSafely() {
-    if (this._backdrop) return;
-    // A device that cannot draw the wallpaper must still reach the creator.
-    try { this._startBackdrop(); } catch (err) { console.warn('[Game] backdrop unavailable', err); }
+  /**
+   * Draws the house behind the first menu, then takes the splash away.
+   * @returns {Promise<boolean>} false when no menu may be shown: the page is
+   *   restarting one quality tier lower, or this browser cannot draw the game
+   */
+  async _firstScreenReady() {
+    if (this._backdrop) return true;
+    await bootSplash.paint('Drawing the house…');
+    try {
+      if (this._startBackdrop() === 'restarting') {
+        bootSplash.step('Choosing a lighter picture for this device…');
+        return false;
+      }
+    } catch (err) {
+      console.error('[Game] the house could not be drawn', err);
+      bootSplash.fail('This browser could not draw the game in 3D. Check that WebGL is on, or try another browser.', err);
+      return false;
+    }
+    bootSplash.done();
+    return true;
   }
 
   _startBackdrop() {
@@ -373,7 +391,7 @@ export class Game {
     if (source === 'measured' && tier !== 'low'
       && tooSlow(this._renderer, () => this._render()) && lowerCeiling(tier)) {
       window.location.reload();          // the tier is compiled into the shaders
-      return;
+      return 'restarting';
     }
     document.body.classList.add('no-game');
     const every = 1000 / 24;
@@ -405,6 +423,7 @@ export class Game {
     this._initialized = true;
     this._buildStage();
     this._stopBackdrop();
+    bootSplash.done();
     document.body.classList.remove('no-game');
 
     // ── Sims ──────────────────────────────────────────────────────────────

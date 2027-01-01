@@ -8,6 +8,16 @@
 > - Restano solo nel codice, non visibili: `sim` come nome di variabile e i vecchi nomi dei file per leggere i salvataggi.
 > - Il nome non è stato verificato come marchio (EUIPO, UIBM).
 >
+> **Aggiornamento, 1 gennaio 2027, v0.3.2.** Primo deploy su `mulis.hiddenbytes.dev`: si vedeva solo il badge.
+>
+> - **Causa:** difetto della v0.3.1. Quando il livello scelto era troppo pesante la pagina si ricaricava, ma intanto
+>   mostrava il menu e poi lo cancellava. In più nessun avviso durante il caricamento.
+> - **Ora:** schermata di avvio che dice il passo in corso; il menu compare solo quando il livello è deciso; un
+>   messaggio leggibile se manca WebGL o l'avvio fallisce; l'archivio del browser ha 8 secondi per rispondere.
+> - I telefoni in automatico arrivano al massimo a Medium. High resta selezionabile nelle impostazioni.
+> - Il badge mostra il commit anche quando il deploy parte a mano dalla dashboard.
+> - Provato con il motore WebKit di Safari su Linux, senza GPU. Un iPhone vero resta da provare.
+>
 > **Aggiornamento, 31 dicembre 2026, v0.3.1.**
 >
 > - Chi non scrive un nome riceve un suggerimento casuale, adatto al genere e mai doppio nella famiglia.

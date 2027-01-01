@@ -10,7 +10,8 @@ const { version } = JSON.parse(readFileSync(resolve('package.json'), 'utf-8'));
 /** Commit being built: Workers Builds gives it in the environment, git elsewhere. */
 function buildId() {
   const sha = process.env.WORKERS_CI_COMMIT_SHA || process.env.CF_PAGES_COMMIT_SHA;
-  if (sha) return sha.slice(0, 7);
+  // A build started by hand in the dashboard puts the branch name there instead.
+  if (/^[0-9a-f]{7,40}$/i.test(sha ?? '')) return sha.slice(0, 7);
   try { return execSync('git rev-parse --short=7 HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); }
   catch { return 'local'; }
 }

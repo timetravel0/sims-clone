@@ -144,6 +144,19 @@ html, body { width:100%; height:100%; overflow:hidden; background:#0e0d0b;
 
 .for-touch { display:none; }
 
+/* ── Until the first menu is ready (BootSplash.js) ───────── */
+#boot-splash {
+  position:fixed; inset:0; z-index:90; display:flex; flex-direction:column;
+  align-items:center; justify-content:center; gap:10px; padding:24px;
+  background:#332933; color:#f6ecdf; text-align:center;
+}
+#boot-splash b { font-size:34px; color:#f2b04a; }
+#boot-splash span { font-size:15px; animation:boot-breathe 1.6s ease-in-out infinite alternate; }
+#boot-splash small { max-width:36em; color:#c4b1ab; font-size:12px; overflow-wrap:anywhere; }
+#boot-splash.failed span { animation:none; max-width:30em; }
+@keyframes boot-breathe { from { opacity:.55; } to { opacity:1; } }
+@media (prefers-reduced-motion:reduce) { #boot-splash span { animation:none; } }
+
 /* ── Version badge and settings (top-right corner) ───────── */
 #corner {
   position:fixed; top:calc(12px + env(safe-area-inset-top)); right:calc(12px + env(safe-area-inset-right));
